@@ -12,8 +12,9 @@ GameObject:
   - component: {fileID: 5912858480614801866}
   - component: {fileID: 9196610675503821751}
   - component: {fileID: -1360776897763049076}
+  - component: {fileID: 2883433888363386809}
   m_Layer: 0
-  m_Name: Monster37_01
+  m_Name: Limen
   m_TagString: Limen
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -29,7 +30,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalScale: {x: 0.5, y: 0.5, z: 0.5}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 7125213076627893163}
@@ -48,8 +49,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1f6a085960b67c5419e04636d29f616b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LimenMiner
-  moveSpeed: 10
+  moveSpeed: 5
   jumpHeight: 2
+  turnSpeed: 720
+  standOffDistance: 1.15
+  pollInterval: 0.1
+  dirtMineTime: 0.5
+  stoneyDirtMineTime: 1
+  stoneMineTime: 2
+  animator: {fileID: 2883433888363386809}
+  miningBoolParameter: IsMining
   isBusy: 0
 --- !u!54 &9196610675503821751
 Rigidbody:
@@ -99,6 +108,28 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 1, y: 1.5, z: 0.85}
   m_Center: {x: 0, y: 0.75, z: 0}
+--- !u!95 &2883433888363386809
+Animator:
+  serializedVersion: 7
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3064182496570947963}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: f24c77f39c3a8a14390293264231da6a, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_AnimatePhysics: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
 --- !u!1 &3782579945384177857
 GameObject:
   m_ObjectHideFlags: 0

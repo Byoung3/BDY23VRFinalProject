@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 public class WorldGenerator : MonoBehaviour
@@ -10,6 +11,7 @@ public class WorldGenerator : MonoBehaviour
     [Header("Center Chamber & Prefab")]
     public GameObject centerPrefab;
     public Transform vrPlayerRig;
+    [Min(1)] public int chamberSize = 5;
 
     [Header("True 3D Cave Settings")]
     public float caveNoiseScale = 0.03f;
@@ -20,6 +22,12 @@ public class WorldGenerator : MonoBehaviour
 
     void Start()
     {
+        if (chunkPrefab == null || worldSizeX <= 0 || worldSizeZ <= 0)
+        {
+            Debug.LogWarning("WorldGenerator is missing chunkPrefab or has invalid world dimensions.");
+            return;
+        }
+
         chunks = new ChunkController[worldSizeX, 1, worldSizeZ];
         GenerateWorld();
         CarveCenterChamberAndSpawnPrefab();
@@ -28,18 +36,22 @@ public class WorldGenerator : MonoBehaviour
 
     void GenerateWorld()
     {
-        // Step 1: Instantiate all chunk GameObjects using local positioning
+        // Step 1: Instantiate all chunks and populate voxel data first
         for (int x = 0; x < worldSizeX; x++)
         {
             for (int z = 0; z < worldSizeZ; z++)
             {
                 GameObject chunkObj = Instantiate(chunkPrefab, transform);
-                // Force local position to prevent any world-space scaling drift
-                chunkObj.transform.localPosition = new Vector3(x * ChunkData.Width, 0, z * ChunkData.Depth);
+                chunkObj.name = $"Chunk_{x}_{z}";
+                chunkObj.transform.localPosition = new Vector3(x * ChunkData.Width, 0f, z * ChunkData.Depth);
                 chunkObj.transform.localRotation = Quaternion.identity;
                 chunkObj.transform.localScale = Vector3.one;
 
                 ChunkController controller = chunkObj.GetComponent<ChunkController>();
+                if (controller == null)
+                {
+                    controller = chunkObj.AddComponent<ChunkController>();
+                }
 
                 ChunkData data = new ChunkData();
                 PopulateTrue3DCaves(data, x, z);
@@ -49,7 +61,7 @@ public class WorldGenerator : MonoBehaviour
             }
         }
 
-        // Step 2: Link neighbors and trigger mesh generation for all chunks
+        // Step 2: Link all neighbors before building meshes so border faces cull accurately
         for (int x = 0; x < worldSizeX; x++)
         {
             for (int z = 0; z < worldSizeZ; z++)
@@ -60,8 +72,15 @@ public class WorldGenerator : MonoBehaviour
                 if (z > 0) current.southNeighbor = chunks[x, 0, z - 1];
                 if (x < worldSizeX - 1) current.eastNeighbor = chunks[x + 1, 0, z];
                 if (x > 0) current.westNeighbor = chunks[x - 1, 0, z];
+            }
+        }
 
-                current.Initialize(current.Data);
+        // Step 3: Initialize and generate meshes once all neighbors are linked
+        for (int x = 0; x < worldSizeX; x++)
+        {
+            for (int z = 0; z < worldSizeZ; z++)
+            {
+                chunks[x, 0, z].Initialize(chunks[x, 0, z].Data);
             }
         }
     }
@@ -100,7 +119,7 @@ public class WorldGenerator : MonoBehaviour
                     {
                         float detailXY = Mathf.PerlinNoise(worldX * detailNoiseScale, y * detailNoiseScale);
                         float detailYZ = Mathf.PerlinNoise(y * detailNoiseScale, worldZ * detailNoiseScale);
-                        float detailNoise = (detailXY + detailYZ);
+                        float detailNoise = detailXY + detailYZ;
 
                         if (detailNoise > 0.85f)
                         {
@@ -122,14 +141,17 @@ public class WorldGenerator : MonoBehaviour
 
     void CarveCenterChamberAndSpawnPrefab()
     {
-        float totalWorldWidth = worldSizeX * ChunkData.Width;
-        float totalWorldDepth = worldSizeZ * ChunkData.Depth;
-        int centerX = Mathf.RoundToInt(totalWorldWidth / 2f);
-        int centerZ = Mathf.RoundToInt(totalWorldDepth / 2f);
+        int totalWorldWidth = worldSizeX * ChunkData.Width;
+        int totalWorldDepth = worldSizeZ * ChunkData.Depth;
+
+        int centerX = totalWorldWidth / 2;
+        int centerZ = totalWorldDepth / 2;
         int centerY = ChunkData.Height / 2;
 
-        int holeSize = 5;
-        int halfHole = holeSize / 2;
+        int safeSize = Mathf.Max(1, chamberSize);
+        int halfHole = safeSize / 2;
+
+        HashSet<ChunkController> dirtyChunks = new HashSet<ChunkController>();
 
         for (int xOffset = -halfHole; xOffset <= halfHole; xOffset++)
         {
@@ -141,36 +163,50 @@ public class WorldGenerator : MonoBehaviour
                     int wy = centerY + yOffset;
                     int wz = centerZ + zOffset;
 
+                    if (wx < 0 || wx >= totalWorldWidth || wz < 0 || wz >= totalWorldDepth)
+                        continue;
+
+                    if (wy <= 0 || wy >= ChunkData.Height - 1)
+                        continue;
+
                     int cX = wx / ChunkData.Width;
                     int cZ = wz / ChunkData.Depth;
                     int lX = wx % ChunkData.Width;
                     int lZ = wz % ChunkData.Depth;
 
-                    if (cX >= 0 && cX < worldSizeX && cZ >= 0 && cZ < worldSizeZ)
+                    ChunkController targetChunk = chunks[cX, 0, cZ];
+                    if (targetChunk != null && targetChunk.Data != null)
                     {
-                        if (wy > 0 && wy < ChunkData.Height - 1)
-                        {
-                            chunks[cX, 0, cZ].Data.map[lX, wy, lZ] = BlockType.Air;
-                        }
+                        targetChunk.Data.map[lX, wy, lZ] = BlockType.Air;
+                        dirtyChunks.Add(targetChunk);
                     }
                 }
             }
         }
 
-        for (int x = 0; x < worldSizeX; x++)
+        foreach (ChunkController dirtyChunk in dirtyChunks)
         {
-            for (int z = 0; z < worldSizeZ; z++)
-            {
-                chunks[x, 0, z].RebuildMesh();
-            }
+            dirtyChunk.RebuildMesh();
         }
 
         if (centerPrefab != null)
         {
-            Vector3 centerLocalPos = new Vector3(centerX, centerY, centerZ);
+            // Center of the carved voxel chamber in WorldGenerator local space
+            Vector3 chamberCenterLocal = new Vector3(centerX + 0.5f, centerY + 0.5f, centerZ + 0.5f);
             GameObject spawnedPrefab = Instantiate(centerPrefab, transform);
-            spawnedPrefab.transform.localPosition = centerLocalPos;
+            spawnedPrefab.name = "CenterLimen";
+            spawnedPrefab.transform.localPosition = chamberCenterLocal;
             spawnedPrefab.transform.localRotation = Quaternion.identity;
+            spawnedPrefab.transform.localScale = Vector3.one;
+
+            Rigidbody rb = spawnedPrefab.GetComponent<Rigidbody>();
+            if (rb != null)
+            {
+                rb.position = spawnedPrefab.transform.position;
+                rb.rotation = spawnedPrefab.transform.rotation;
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+            }
         }
     }
 
@@ -178,14 +214,12 @@ public class WorldGenerator : MonoBehaviour
     {
         if (vrPlayerRig == null) return;
 
-        // Calculate the exact center of the world (where the 5x5x5 chamber and prefab are)
-        float totalWorldWidth = worldSizeX * ChunkData.Width;
-        float totalWorldDepth = worldSizeZ * ChunkData.Depth;
-        Vector3 centerLocal = new Vector3(totalWorldWidth / 2f, ChunkData.Height / 2f, totalWorldDepth / 2f);
+        int totalWorldWidth = worldSizeX * ChunkData.Width;
+        int totalWorldDepth = worldSizeZ * ChunkData.Depth;
+
+        Vector3 centerLocal = new Vector3(totalWorldWidth * 0.5f, ChunkData.Height * 0.5f, totalWorldDepth * 0.5f);
         Vector3 centerGlobal = transform.TransformPoint(centerLocal);
 
-        // Place the VR player right outside the 5x5x5 cave opening (local Z offset of -4 units from the center)
-        // transform.TransformPoint automatically scales this down properly if your parent container is scaled!
         Vector3 localOffset = new Vector3(0f, 0f, -10f);
         Vector3 spawnGlobal = transform.TransformPoint(centerLocal + localOffset);
 

@@ -3,16 +3,20 @@ using UnityEngine.InputSystem;
 
 public class VRVoxelMiner : MonoBehaviour
 {
-    [Header("VR Input Action")]
+    public enum HandMode
+    {
+        Select,
+        Deselect
+    }
+
+    [Header("Hand & Input Settings")]
+    public HandMode mode = HandMode.Select;
     public InputActionProperty triggerAction;
+    public float maxReachDistance = 10f;
 
-    [Header("Mining Settings")]
-    public float maxReachDistance = 5f;
-    public string limenTag = "Limen";
-
-    [Header("Highlight Cursor")]
-    public Transform highlightCursor; // Assign a cube/wireframe slightly larger than 1 unit (e.g., 1.02, 1.02, 1.02)
-    public float highlightScale = 1.02f;
+    [Header("Hover Preview Cursor (Optional)")]
+    public Transform hoverCursor;
+    public float hoverScale = 1.01f;
 
     private bool hasValidTarget = false;
     private ChunkController hoveredChunk;
@@ -23,15 +27,20 @@ public class VRVoxelMiner : MonoBehaviour
     void Update()
     {
         UpdateHoveredVoxel();
-        UpdateHighlightVisual();
+        UpdateHoverCursor();
 
-        float triggerValue = triggerAction.action != null
-            ? triggerAction.action.ReadValue<float>()
-            : (Input.GetAxis("Trigger") > 0.1f ? 1f : 0f);
-
-        if (triggerValue > 0.5f && hasValidTarget)
+        if (triggerAction.action != null && triggerAction.action.WasPressedThisFrame() && hasValidTarget)
         {
-            TryDispatchClosestLimen();
+            if (VoxelSelectionQueue.Instance == null) return;
+
+            if (mode == HandMode.Select)
+            {
+                VoxelSelectionQueue.Instance.SelectVoxel(hoveredChunk, hoveredVoxelCoords, hoveredVoxelWorldCenter);
+            }
+            else if (mode == HandMode.Deselect)
+            {
+                VoxelSelectionQueue.Instance.DeselectVoxel(hoveredChunk, hoveredVoxelCoords);
+            }
         }
     }
 
@@ -47,12 +56,12 @@ public class VRVoxelMiner : MonoBehaviour
         }
 
         ChunkController chunk = hit.collider.GetComponent<ChunkController>();
-        if (chunk == null)
+        if (chunk == null || chunk.Data == null)
         {
             return;
         }
 
-        // Step slightly inside the hit voxel along the inward normal so we sample the hit block, not its neighbor
+        // Step slightly inside the hit block along the inward normal to get the hit voxel rather than its neighbor
         Vector3 hitPointInsideBlock = hit.point - (hit.normal * 0.01f);
         Vector3 localPos = chunk.transform.InverseTransformPoint(hitPointInsideBlock);
 
@@ -78,74 +87,35 @@ public class VRVoxelMiner : MonoBehaviour
         hoveredVoxelRotation = chunk.transform.rotation;
     }
 
-    void UpdateHighlightVisual()
+    void UpdateHoverCursor()
     {
-        if (highlightCursor == null)
+        if (hoverCursor == null)
         {
             return;
         }
 
         if (!hasValidTarget)
         {
-            if (highlightCursor.gameObject.activeSelf)
+            if (hoverCursor.gameObject.activeSelf)
             {
-                highlightCursor.gameObject.SetActive(false);
+                hoverCursor.gameObject.SetActive(false);
             }
             return;
         }
 
-        if (!highlightCursor.gameObject.activeSelf)
+        if (!hoverCursor.gameObject.activeSelf)
         {
-            highlightCursor.gameObject.SetActive(true);
+            hoverCursor.gameObject.SetActive(true);
         }
 
-        highlightCursor.position = hoveredVoxelWorldCenter;
-        highlightCursor.rotation = hoveredVoxelRotation;
+        hoverCursor.position = hoveredVoxelWorldCenter;
+        hoverCursor.rotation = hoveredVoxelRotation;
 
-        // Match chunk scale multiplied by highlightScale so it wraps cleanly around the voxel
         Vector3 chunkLossyScale = hoveredChunk.transform.lossyScale;
-        highlightCursor.localScale = new Vector3(
-            chunkLossyScale.x * highlightScale,
-            chunkLossyScale.y * highlightScale,
-            chunkLossyScale.z * highlightScale
+        hoverCursor.localScale = new Vector3(
+            chunkLossyScale.x * hoverScale,
+            chunkLossyScale.y * hoverScale,
+            chunkLossyScale.z * hoverScale
         );
-    }
-
-    void TryDispatchClosestLimen()
-    {
-        LimenMiner availableLimen = FindClosestAvailableLimen(hoveredVoxelWorldCenter);
-        if (availableLimen != null)
-        {
-            availableLimen.DispatchTo(
-                hoveredVoxelWorldCenter,
-                hoveredChunk,
-                hoveredVoxelCoords.x,
-                hoveredVoxelCoords.y,
-                hoveredVoxelCoords.z
-            );
-        }
-    }
-
-    LimenMiner FindClosestAvailableLimen(Vector3 targetPos)
-    {
-        GameObject[] limenObjects = GameObject.FindGameObjectsWithTag(limenTag);
-        LimenMiner closestLimen = null;
-        float minDistanceSqr = Mathf.Infinity;
-
-        foreach (GameObject obj in limenObjects)
-        {
-            LimenMiner miner = obj.GetComponent<LimenMiner>();
-            if (miner != null && !miner.isBusy)
-            {
-                float distSqr = (obj.transform.position - targetPos).sqrMagnitude;
-                if (distSqr < minDistanceSqr)
-                {
-                    minDistanceSqr = distSqr;
-                    closestLimen = miner;
-                }
-            }
-        }
-
-        return closestLimen;
     }
 }

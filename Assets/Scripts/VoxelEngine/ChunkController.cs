@@ -41,5 +41,7 @@ public class ChunkController : MonoBehaviour
 
         if (x == 0 && westNeighbor != null) westNeighbor.RebuildMesh();
         if (x == ChunkData.Width - 1 && eastNeighbor != null) eastNeighbor.RebuildMesh();
+        if (z == 0 && southNeighbor != null) southNeighbor.RebuildMesh();
+        if (z == ChunkData.Depth - 1 && northNeighbor != null) northNeighbor.RebuildMesh();
     }
 }

@@ -5,6 +5,8 @@ MonoImporter:
   serializedVersion: 2
   defaultReferences:
   - chunkPrefab: {fileID: 3001333863041228470, guid: 88a2748ef8dbc7146af177eb04421e0d, type: 3}
+  - centerPrefab: {fileID: 3064182496570947963, guid: caeedfe0abbfd0d4582a904b56700127, type: 3}
+  - vrPlayerRig: {instanceID: 0}
   executionOrder: 0
   icon: {instanceID: 0}
   userData: 

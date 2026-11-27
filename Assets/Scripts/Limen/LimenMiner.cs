@@ -1,52 +1,249 @@
-using UnityEngine;
 using System.Collections;
+using UnityEngine;
 
+[RequireComponent(typeof(Rigidbody), typeof(Collider))]
 public class LimenMiner : MonoBehaviour
 {
-    public float moveSpeed = 10f;
-    public float jumpHeight = 2f;
+    [Header("Movement & Rotation")]
+    public float moveSpeed = 3;
+    public float jumpHeight = 1.5f;
+    public float turnSpeed = 720f;
+    public float standOffDistance = 1.15f;
+    public float pollInterval = 0.1f;
+
+    [Header("Mining Durations (Seconds)")]
+    public float dirtMineTime = 0.4f;
+    public float stoneyDirtMineTime = 0.8f;
+    public float stoneMineTime = 1.5f;
+
+    [Header("Mining Animation (Optional)")]
+    public Animator animator;
+    public string miningBoolParameter = "IsMining";
 
     [HideInInspector]
     public bool isBusy = false;
 
-    // Dispatches this limen to a target voxel position and breaks it upon arrival
-    public void DispatchTo(Vector3 targetWorldPos, ChunkController targetChunk, int x, int y, int z)
+    private Rigidbody rb;
+    private Collider col;
+    private float pollTimer = 0f;
+    private int miningBoolHash;
+    private bool hasMiningParam = false;
+
+    void Awake()
     {
-        if (isBusy) return;
-        StartCoroutine(MoveAndMineRoutine(targetWorldPos, targetChunk, x, y, z));
+        rb = GetComponent<Rigidbody>();
+        col = GetComponent<Collider>();
+        col.isTrigger = false;
+
+        // Enable gravity so the limen falls naturally when idle or unassisted
+        rb.useGravity = true;
+        rb.constraints = RigidbodyConstraints.FreezeRotation;
+        rb.interpolation = RigidbodyInterpolation.Interpolate;
+        rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+
+        if (animator == null)
+        {
+            animator = GetComponentInChildren<Animator>();
+        }
+
+        if (animator != null && !string.IsNullOrEmpty(miningBoolParameter))
+        {
+            foreach (AnimatorControllerParameter param in animator.parameters)
+            {
+                if (param.name == miningBoolParameter && param.type == AnimatorControllerParameterType.Bool)
+                {
+                    miningBoolHash = Animator.StringToHash(miningBoolParameter);
+                    hasMiningParam = true;
+                    break;
+                }
+            }
+        }
     }
 
-    private IEnumerator MoveAndMineRoutine(Vector3 targetWorldPos, ChunkController targetChunk, int x, int y, int z)
+    void Update()
+    {
+        if (isBusy || VoxelSelectionQueue.Instance == null) return;
+
+        pollTimer += Time.deltaTime;
+        if (pollTimer < pollInterval) return;
+        pollTimer = 0f;
+
+        if (VoxelSelectionQueue.Instance.TryClaimClosestVoxel(rb.position, out VoxelSelectionQueue.SelectedVoxel target))
+        {
+            StartCoroutine(MoveAndMineRoutine(target));
+        }
+    }
+
+    private float GetMiningDuration(BlockType type)
+    {
+        switch (type)
+        {
+            case BlockType.Dirt:
+                return dirtMineTime;
+            case BlockType.StoneyDirt:
+                return stoneyDirtMineTime;
+            case BlockType.Stone:
+                return stoneMineTime;
+            case BlockType.Bedrock:
+            case BlockType.Air:
+            default:
+                return -1f;
+        }
+    }
+
+    private Vector3 CalculateStandOffPosition(Vector3 currentPos, Vector3 blockCenter)
+    {
+        Vector3 toLimen = currentPos - blockCenter;
+        if (toLimen.sqrMagnitude < 0.0001f)
+        {
+            toLimen = -transform.forward;
+        }
+
+        Vector3 dirFromBlock = toLimen.normalized;
+        Vector3 standPos = blockCenter + dirFromBlock * standOffDistance;
+
+        // Keep stand position slightly above the block's bottom plane so it doesn't clip straight into the floor
+        standPos.y = Mathf.Max(standPos.y, blockCenter.y - 0.25f);
+        return standPos;
+    }
+
+    private void RotateToward(Vector3 targetWorldPos, float deltaTime)
+    {
+        Vector3 direction = targetWorldPos - transform.position;
+        direction.y = 0f; // Rotate horizontally toward the block so the limen doesn't tilt upside down
+        if (direction.sqrMagnitude < 0.0001f) return;
+
+        Quaternion desiredRot = Quaternion.LookRotation(direction.normalized, Vector3.up);
+        transform.rotation = Quaternion.RotateTowards(transform.rotation, desiredRot, turnSpeed * deltaTime);
+    }
+
+    private void SetMiningAnimation(bool active)
+    {
+        if (animator != null && hasMiningParam)
+        {
+            animator.SetBool(miningBoolHash, active);
+        }
+    }
+
+    private IEnumerator MoveAndMineRoutine(VoxelSelectionQueue.SelectedVoxel target)
     {
         isBusy = true;
-        Vector3 startPos = transform.position;
+        SetMiningAnimation(false);
+
+        Vector3 startPos = rb.position;
+        Vector3 standPos = CalculateStandOffPosition(startPos, target.worldCenter);
         float journeyProgress = 0f;
+        bool reachedTarget = false;
+
+        // Temporarily pause gravity during the controlled arc jump to the mining spot
+        bool previousGravity = rb.useGravity;
+        rb.useGravity = false;
 
         while (journeyProgress < 1f)
         {
-            journeyProgress += Time.deltaTime * moveSpeed;
+            yield return new WaitForFixedUpdate();
+
+            if (target.chunk == null || target.chunk.Data == null)
+            {
+                break;
+            }
+
+            BlockType currentType = target.chunk.Data.map[target.coords.x, target.coords.y, target.coords.z];
+            if (currentType == BlockType.Air || currentType == BlockType.Bedrock)
+            {
+                break;
+            }
+
+            journeyProgress = Mathf.Min(1f, journeyProgress + Time.fixedDeltaTime * moveSpeed);
             float heightOffset = Mathf.Sin(journeyProgress * Mathf.PI) * jumpHeight;
 
-            Vector3 currentPos = Vector3.Lerp(startPos, targetWorldPos, journeyProgress);
-            currentPos.y += heightOffset;
-            transform.position = currentPos;
+            Vector3 nextPos = Vector3.Lerp(startPos, standPos, journeyProgress);
+            nextPos.y += heightOffset;
 
-            yield return null;
-        }
+            rb.MovePosition(nextPos);
+            RotateToward(target.worldCenter, Time.fixedDeltaTime);
 
-        // Snap to exact target position
-        transform.position = targetWorldPos;
-
-        // Break the block if it's still valid/non-air
-        if (targetChunk != null)
-        {
-            BlockType currentBlock = targetChunk.Data.map[x, y, z];
-            if (currentBlock != BlockType.Air && currentBlock != BlockType.Bedrock)
+            if (journeyProgress >= 1f)
             {
-                targetChunk.ModifyBlock(x, y, z, BlockType.Air);
+                reachedTarget = true;
             }
         }
 
-        isBusy = false; // Free up this limen for future tasks
+        // Restore gravity once the move phase ends
+        rb.useGravity = previousGravity;
+
+        if (reachedTarget && target.chunk != null && target.chunk.Data != null)
+        {
+            rb.MovePosition(standPos);
+
+            // Snap/orient cleanly toward the block before starting the mining animation
+            Vector3 lookDir = target.worldCenter - transform.position;
+            lookDir.y = 0f;
+            if (lookDir.sqrMagnitude > 0.0001f)
+            {
+                transform.rotation = Quaternion.LookRotation(lookDir.normalized, Vector3.up);
+            }
+
+            BlockType blockToMine = target.chunk.Data.map[target.coords.x, target.coords.y, target.coords.z];
+            float mineDuration = GetMiningDuration(blockToMine);
+
+            if (mineDuration >= 0f && blockToMine != BlockType.Bedrock && blockToMine != BlockType.Air)
+            {
+                SetMiningAnimation(true);
+
+                float elapsed = 0f;
+                bool canceled = false;
+
+                while (elapsed < mineDuration)
+                {
+                    if (VoxelSelectionQueue.Instance != null && !VoxelSelectionQueue.Instance.IsSelected(target.chunk, target.coords))
+                    {
+                        canceled = true;
+                        break;
+                    }
+
+                    RotateToward(target.worldCenter, Time.deltaTime);
+                    elapsed += Time.deltaTime;
+                    yield return null;
+                }
+
+                // Always stop the mining animation as soon as mining finishes or is canceled
+                SetMiningAnimation(false);
+
+                if (!canceled && elapsed >= mineDuration && target.chunk != null && target.chunk.Data != null)
+                {
+                    BlockType finalType = target.chunk.Data.map[target.coords.x, target.coords.y, target.coords.z];
+                    if (finalType != BlockType.Air && finalType != BlockType.Bedrock)
+                    {
+                        target.chunk.ModifyBlock(target.coords.x, target.coords.y, target.coords.z, BlockType.Air);
+                        if (VoxelSelectionQueue.Instance != null)
+                        {
+                            VoxelSelectionQueue.Instance.RemoveVoxel(target.chunk, target.coords);
+                        }
+                    }
+                }
+                else if (VoxelSelectionQueue.Instance != null)
+                {
+                    VoxelSelectionQueue.Instance.ReleaseClaim(target.chunk, target.coords);
+                }
+            }
+            else
+            {
+                if (VoxelSelectionQueue.Instance != null)
+                {
+                    VoxelSelectionQueue.Instance.RemoveVoxel(target.chunk, target.coords);
+                }
+            }
+        }
+        else
+        {
+            if (VoxelSelectionQueue.Instance != null)
+            {
+                VoxelSelectionQueue.Instance.ReleaseClaim(target.chunk, target.coords);
+            }
+        }
+
+        SetMiningAnimation(false);
+        isBusy = false;
     }
 }
