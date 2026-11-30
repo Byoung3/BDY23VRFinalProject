@@ -1,2 +1,13 @@
 fileFormatVersion: 2
 guid: 3f6d7e7947539c64198b5f3e61a510fd
+MonoImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  defaultReferences:
+  - lightOreHandPrefab: {fileID: 3808002171082684762, guid: 9c2b4904d6f2f034f8cccb8f54b0ad7c, type: 3}
+  - handHoldPoint: {instanceID: 0}
+  executionOrder: 0
+  icon: {instanceID: 0}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

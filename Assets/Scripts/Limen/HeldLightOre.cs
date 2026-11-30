@@ -11,10 +11,10 @@ public class HeldLightOre : MonoBehaviour
         Collider col = GetComponent<Collider>();
         col.isTrigger = true;
 
-        // Kinematic Rigidbody ensures OnTriggerEnter fires reliably against Limen colliders
         Rigidbody rb = GetComponent<Rigidbody>();
         rb.isKinematic = true;
         rb.useGravity = false;
+        rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
     }
 
     public void Initialize(HandLightOreFeeder feeder)
@@ -23,6 +23,16 @@ public class HeldLightOre : MonoBehaviour
     }
 
     void OnTriggerEnter(Collider other)
+    {
+        TryFeedLimen(other);
+    }
+
+    void OnTriggerStay(Collider other)
+    {
+        TryFeedLimen(other);
+    }
+
+    private void TryFeedLimen(Collider other)
     {
         if (consumed) return;
 
@@ -33,7 +43,17 @@ public class HeldLightOre : MonoBehaviour
         {
             consumed = true;
             limen.FeedLightOre();
-            ownerFeeder?.NotifyOreConsumed();
+
+            if (AudioManager.Instance != null)
+            {
+                AudioManager.Instance.PlayFeedOre();
+            }
+
+            if (ownerFeeder != null)
+            {
+                ownerFeeder.NotifyOreConsumed();
+            }
+
             Destroy(gameObject);
         }
     }

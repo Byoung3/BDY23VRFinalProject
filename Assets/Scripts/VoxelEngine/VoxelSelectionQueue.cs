@@ -69,6 +69,11 @@ public class VoxelSelectionQueue : MonoBehaviour
         }
 
         selectedVoxels.Add(new SelectedVoxel(chunk, coords, worldCenter, highlightObj));
+
+        if (AudioManager.Instance != null)
+        {
+            AudioManager.Instance.PlaySelect();
+        }
     }
 
     public void DeselectVoxel(ChunkController chunk, Vector3Int coords)
@@ -83,6 +88,12 @@ public class VoxelSelectionQueue : MonoBehaviour
                 {
                     Destroy(item.highlightInstance);
                 }
+
+                if (AudioManager.Instance != null)
+                {
+                    AudioManager.Instance.PlayDeselect();
+                }
+
                 selectedVoxels.RemoveAt(i);
                 return;
             }

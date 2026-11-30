@@ -1,15 +1,28 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 [RequireComponent(typeof(Rigidbody), typeof(Collider))]
 public class LimenMiner : MonoBehaviour
 {
+    private static readonly List<LimenMiner> activeLimens = new List<LimenMiner>();
+
     [Header("Movement & Rotation")]
-    public float moveSpeed = 3;
-    public float jumpHeight = 1.5f;
+    public float walkSpeed = 3.6f;
+    public float climbSpeed = 3.4f;
+    public float stepHopForce = 4.2f;
     public float turnSpeed = 720f;
-    public float standOffDistance = 1.15f;
-    public float pollInterval = 0.1f;
+    public float standOffDistance = 1.55f;
+    public float aboveBlockReachBonus = 1.1f;
+    public float pollInterval = 0.15f;
+    public float maxChaseTime = 12f;
+
+    [Header("Wall, Climb & Ground Checks")]
+    public float wallCheckDistance = 0.65f;
+    public float groundCheckDistance = 0.65f;
+    public float hopCooldown = 0.45f;
+    public float maxClimbHeightAboveStart = 10f;
+    public LayerMask solidCollisionMask = ~0;
 
     [Header("Mining Durations (Seconds)")]
     public float dirtMineTime = 0.5f;
@@ -24,13 +37,17 @@ public class LimenMiner : MonoBehaviour
 
     [Header("Point Light & Life")]
     public Light limenLight;
-    public float maxLightLife = 60f;          // Seconds from full brightness to death
-    public float lightRestoreAmount = 30f;    // Life restored per Light Ore fed
+    public float maxLightLife = 60f;
+    public float lightRestoreAmount = 30f;
     public float maxLightIntensity = 3f;
-    public float minDimIntensity = 0.2f;      // Dim light level at the moment of death
+    public float minDimIntensity = 0.2f;
     public Color healthyLightColor = new Color(1f, 0.92f, 0.72f);
     public Color dyingLightColor = Color.red;
     public bool turnOffLightOnDeath = false;
+
+    [Header("Death Visuals")]
+    public float destroyDelayOnDeath = 0f;
+    public GameObject deathEffectPrefab;
 
     [HideInInspector]
     public bool isBusy = false;
@@ -40,6 +57,7 @@ public class LimenMiner : MonoBehaviour
     private Rigidbody rb;
     private Collider col;
     private float pollTimer = 0f;
+    private float hopTimer = 0f;
     private int miningBoolHash;
     private bool hasMiningParam = false;
 
@@ -54,6 +72,7 @@ public class LimenMiner : MonoBehaviour
         col.isTrigger = false;
 
         rb.useGravity = true;
+        rb.isKinematic = false;
         rb.constraints = RigidbodyConstraints.FreezeRotation;
         rb.interpolation = RigidbodyInterpolation.Interpolate;
         rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
@@ -85,11 +104,49 @@ public class LimenMiner : MonoBehaviour
         UpdateLightVisuals();
     }
 
+    void OnEnable()
+    {
+        if (!activeLimens.Contains(this))
+        {
+            activeLimens.Add(this);
+        }
+
+        SyncLimenCollisions();
+    }
+
+    void OnDisable()
+    {
+        activeLimens.Remove(this);
+    }
+
     void Start()
     {
+        SyncLimenCollisions();
+
         if (LightOreGameManager.Instance != null)
         {
             LightOreGameManager.Instance.RegisterLimen(this);
+        }
+    }
+
+    private void SyncLimenCollisions()
+    {
+        if (col == null) return;
+
+        for (int i = activeLimens.Count - 1; i >= 0; i--)
+        {
+            LimenMiner other = activeLimens[i];
+            if (other == null)
+            {
+                activeLimens.RemoveAt(i);
+                continue;
+            }
+
+            if (other != this && other.col != null)
+            {
+                Physics.IgnoreCollision(col, other.col, true);
+                Physics.IgnoreCollision(other.col, col, true);
+            }
         }
     }
 
@@ -98,7 +155,15 @@ public class LimenMiner : MonoBehaviour
         if (IsDead) return;
         if (LightOreGameManager.Instance != null && LightOreGameManager.Instance.IsGameEnded) return;
 
-        // Drain light life over time
+        hopTimer = Mathf.Max(0f, hopTimer - Time.deltaTime);
+
+        if (transform.position.y < 0.5f)
+        {
+            rb.useGravity = true;
+            rb.linearVelocity = Vector3.zero;
+            rb.position = new Vector3(transform.position.x, 2.0f, transform.position.z);
+        }
+
         currentLightLife = Mathf.Max(0f, currentLightLife - Time.deltaTime);
         UpdateLightVisuals();
 
@@ -119,7 +184,7 @@ public class LimenMiner : MonoBehaviour
 
         if (VoxelSelectionQueue.Instance.TryClaimClosestVoxel(rb.position, out VoxelSelectionQueue.SelectedVoxel target))
         {
-            StartCoroutine(MoveAndMineRoutine(target));
+            StartCoroutine(WalkAndMineRoutine(target));
         }
     }
 
@@ -150,7 +215,11 @@ public class LimenMiner : MonoBehaviour
         StopAllCoroutines();
         SetMiningAnimation(false);
 
-        rb.useGravity = true;
+        if (rb != null)
+        {
+            rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
+            rb.useGravity = true;
+        }
 
         if (hasActiveTarget && VoxelSelectionQueue.Instance != null)
         {
@@ -168,9 +237,23 @@ public class LimenMiner : MonoBehaviour
             }
         }
 
+        if (deathEffectPrefab != null)
+        {
+            Instantiate(deathEffectPrefab, transform.position, Quaternion.identity);
+        }
+
         if (LightOreGameManager.Instance != null)
         {
             LightOreGameManager.Instance.NotifyLimenDied(this);
+        }
+
+        if (destroyDelayOnDeath > 0f)
+        {
+            Destroy(gameObject, destroyDelayOnDeath);
+        }
+        else
+        {
+            Destroy(gameObject);
         }
     }
 
@@ -195,18 +278,102 @@ public class LimenMiner : MonoBehaviour
         }
     }
 
-    private Vector3 CalculateStandOffPosition(Vector3 currentPos, Vector3 blockCenter)
+    private bool IsSolidTerrainHit(RaycastHit hit)
     {
-        Vector3 toLimen = currentPos - blockCenter;
-        if (toLimen.sqrMagnitude < 0.0001f)
+        if (hit.collider.GetComponentInParent<LimenMiner>() != null)
         {
-            toLimen = -transform.forward;
+            return false;
+        }
+        return true;
+    }
+
+    private bool IsGrounded()
+    {
+        Vector3 origin = col != null ? col.bounds.center : transform.position;
+        float halfHeight = col != null ? col.bounds.extents.y : 0.4f;
+        RaycastHit[] hits = Physics.SphereCastAll(origin, 0.18f, Vector3.down, halfHeight + groundCheckDistance, solidCollisionMask, QueryTriggerInteraction.Ignore);
+        foreach (RaycastHit hit in hits)
+        {
+            if (IsSolidTerrainHit(hit))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private bool IsBlockedAhead(Vector3 horizontalDir, float checkDist)
+    {
+        if (horizontalDir.sqrMagnitude < 0.0001f) return false;
+        Vector3 origin = col != null ? col.bounds.center : (transform.position + Vector3.up * 0.4f);
+        float radius = col != null ? Mathf.Max(0.15f, Mathf.Min(col.bounds.extents.x, col.bounds.extents.z) * 0.75f) : 0.22f;
+        RaycastHit[] hits = Physics.SphereCastAll(origin, radius, horizontalDir.normalized, checkDist, solidCollisionMask, QueryTriggerInteraction.Ignore);
+        foreach (RaycastHit hit in hits)
+        {
+            if (IsSolidTerrainHit(hit))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private bool CanClimbUpward()
+    {
+        Vector3 origin = col != null ? new Vector3(col.bounds.center.x, col.bounds.max.y, col.bounds.center.z) : (transform.position + Vector3.up * 0.6f);
+        float radius = col != null ? Mathf.Max(0.15f, Mathf.Min(col.bounds.extents.x, col.bounds.extents.z) * 0.7f) : 0.2f;
+        RaycastHit[] hits = Physics.SphereCastAll(origin, radius, Vector3.up, 0.35f, solidCollisionMask, QueryTriggerInteraction.Ignore);
+        foreach (RaycastHit hit in hits)
+        {
+            if (IsSolidTerrainHit(hit))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private bool IsWithinMiningRange(Vector3 targetWorldPos)
+    {
+        Vector3 toBlock = targetWorldPos - transform.position;
+        float horizontalDist = new Vector3(toBlock.x, 0f, toBlock.z).magnitude;
+        float verticalDiff = toBlock.y;
+        float dist3D = toBlock.magnitude;
+
+        if (dist3D <= standOffDistance + aboveBlockReachBonus && Mathf.Abs(verticalDiff) <= 3.2f)
+        {
+            return true;
         }
 
-        Vector3 dirFromBlock = toLimen.normalized;
-        Vector3 standPos = blockCenter + dirFromBlock * standOffDistance;
-        standPos.y = Mathf.Max(standPos.y, blockCenter.y - 0.25f);
-        return standPos;
+        return horizontalDist <= standOffDistance + 0.5f && Mathf.Abs(verticalDiff) <= 2.6f;
+    }
+
+    private Vector3 ChooseWalkDirection(Vector3 targetWorldPos)
+    {
+        Vector3 toTargetFlat = targetWorldPos - transform.position;
+        toTargetFlat.y = 0f;
+        if (toTargetFlat.sqrMagnitude < 0.0001f) return Vector3.zero;
+
+        Vector3 desiredDir = toTargetFlat.normalized;
+        if (!IsBlockedAhead(desiredDir, wallCheckDistance))
+        {
+            return desiredDir;
+        }
+
+        float[] testAngles = { 45f, -45f, 90f, -90f };
+        foreach (float angle in testAngles)
+        {
+            Vector3 candidate = Quaternion.AngleAxis(angle, Vector3.up) * desiredDir;
+            candidate.y = 0f;
+            candidate.Normalize();
+
+            if (!IsBlockedAhead(candidate, wallCheckDistance))
+            {
+                return candidate;
+            }
+        }
+
+        return desiredDir;
     }
 
     private void RotateToward(Vector3 targetWorldPos, float deltaTime)
@@ -227,24 +394,22 @@ public class LimenMiner : MonoBehaviour
         }
     }
 
-    private IEnumerator MoveAndMineRoutine(VoxelSelectionQueue.SelectedVoxel target)
+    private IEnumerator WalkAndMineRoutine(VoxelSelectionQueue.SelectedVoxel target)
     {
         isBusy = true;
         hasActiveTarget = true;
         activeTarget = target;
         SetMiningAnimation(false);
 
-        Vector3 startPos = rb.position;
-        Vector3 standPos = CalculateStandOffPosition(startPos, target.worldCenter);
-        float journeyProgress = 0f;
+        float startY = transform.position.y;
+        float chaseElapsed = 0f;
         bool reachedTarget = false;
+        bool isClimbing = false;
 
-        bool previousGravity = rb.useGravity;
-        rb.useGravity = false;
-
-        while (journeyProgress < 1f)
+        while (chaseElapsed < maxChaseTime)
         {
             yield return new WaitForFixedUpdate();
+            chaseElapsed += Time.fixedDeltaTime;
 
             if (IsDead || target.chunk == null || target.chunk.Data == null)
             {
@@ -257,27 +422,62 @@ public class LimenMiner : MonoBehaviour
                 break;
             }
 
-            journeyProgress = Mathf.Min(1f, journeyProgress + Time.fixedDeltaTime * moveSpeed);
-            float heightOffset = Mathf.Sin(journeyProgress * Mathf.PI) * jumpHeight;
-
-            Vector3 nextPos = Vector3.Lerp(startPos, standPos, journeyProgress);
-            nextPos.y += heightOffset;
-
-            rb.MovePosition(nextPos);
-            RotateToward(target.worldCenter, Time.fixedDeltaTime);
-
-            if (journeyProgress >= 1f)
+            if (IsWithinMiningRange(target.worldCenter))
             {
                 reachedTarget = true;
+                break;
+            }
+
+            Vector3 moveDir = ChooseWalkDirection(target.worldCenter);
+            RotateToward(target.worldCenter, Time.fixedDeltaTime);
+
+            bool blocked = IsBlockedAhead(moveDir, wallCheckDistance);
+            bool canClimbHigher = (transform.position.y - startY) < maxClimbHeightAboveStart
+                                  && target.worldCenter.y >= transform.position.y - 1.0f
+                                  && CanClimbUpward();
+
+            if (blocked && canClimbHigher)
+            {
+                isClimbing = true;
+                rb.useGravity = false;
+                rb.linearVelocity = new Vector3(moveDir.x * walkSpeed * 0.4f, climbSpeed, moveDir.z * walkSpeed * 0.4f);
+            }
+            else if (blocked)
+            {
+                isClimbing = false;
+                rb.useGravity = true;
+
+                if (IsGrounded() && hopTimer <= 0f && CanClimbUpward())
+                {
+                    rb.linearVelocity = new Vector3(moveDir.x * walkSpeed * 0.85f, stepHopForce, moveDir.z * walkSpeed * 0.85f);
+                    hopTimer = hopCooldown;
+                }
+                else
+                {
+                    rb.linearVelocity = new Vector3(moveDir.x * walkSpeed * 0.7f, rb.linearVelocity.y, moveDir.z * walkSpeed * 0.7f);
+                }
+            }
+            else
+            {
+                if (isClimbing)
+                {
+                    isClimbing = false;
+                    rb.useGravity = true;
+                    rb.linearVelocity = new Vector3(moveDir.x * walkSpeed, Mathf.Max(0.5f, rb.linearVelocity.y), moveDir.z * walkSpeed);
+                }
+                else
+                {
+                    rb.useGravity = true;
+                    rb.linearVelocity = new Vector3(moveDir.x * walkSpeed, rb.linearVelocity.y, moveDir.z * walkSpeed);
+                }
             }
         }
 
-        rb.useGravity = previousGravity;
+        rb.useGravity = true;
+        rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
 
         if (!IsDead && reachedTarget && target.chunk != null && target.chunk.Data != null)
         {
-            rb.MovePosition(standPos);
-
             Vector3 lookDir = target.worldCenter - transform.position;
             lookDir.y = 0f;
             if (lookDir.sqrMagnitude > 0.0001f)
@@ -293,6 +493,7 @@ public class LimenMiner : MonoBehaviour
                 SetMiningAnimation(true);
 
                 float elapsed = 0f;
+                float soundTimer = 0f;
                 bool canceled = false;
 
                 while (elapsed < mineDuration)
@@ -301,6 +502,16 @@ public class LimenMiner : MonoBehaviour
                     {
                         canceled = true;
                         break;
+                    }
+
+                    soundTimer -= Time.deltaTime;
+                    if (soundTimer <= 0f)
+                    {
+                        if (AudioManager.Instance != null)
+                        {
+                            AudioManager.Instance.PlayMining();
+                        }
+                        soundTimer = 0.35f;
                     }
 
                     RotateToward(target.worldCenter, Time.deltaTime);
@@ -332,6 +543,7 @@ public class LimenMiner : MonoBehaviour
                                 LightOreGameManager.Instance.TriggerWin();
                             }
                         }
+
                         if (VoxelSelectionQueue.Instance != null)
                         {
                             VoxelSelectionQueue.Instance.RemoveVoxel(target.chunk, target.coords);
@@ -357,6 +569,7 @@ public class LimenMiner : MonoBehaviour
         SetMiningAnimation(false);
         isBusy = false;
     }
+
     public void DrainLight(float amount)
     {
         if (IsDead || amount <= 0f) return;

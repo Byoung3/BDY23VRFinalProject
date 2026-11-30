@@ -35,6 +35,21 @@ public class SceneTouchCube : MonoBehaviour
 
     void OnTriggerEnter(Collider other)
     {
+        Debug.Log($"[SceneTouchCube] OnTriggerEnter with '{other.name}' (tag='{other.tag}', layer='{LayerMask.LayerToName(other.gameObject.layer)}')");
+        TryTrigger(other);
+    }
+
+    void OnTriggerStay(Collider other)
+    {
+        TryTrigger(other);
+    }
+
+    void OnCollisionEnter(Collision collision)
+    {
+        Debug.Log($"[SceneTouchCube] OnCollisionEnter with '{collision.collider.name}' — check if a collider is not set as trigger.");
+    }
+    private void TryTrigger(Collider other)
+    {
         if (hasTriggered || Time.timeSinceLevelLoad < activationDelay)
             return;
 
@@ -55,9 +70,9 @@ public class SceneTouchCube : MonoBehaviour
         }
 
         hasTriggered = true;
+        Debug.Log($"SceneTouchCube '{gameObject.name}' hit by '{other.name}' -> loading '{targetSceneName}'");
         SceneManager.LoadScene(targetSceneName);
     }
-
     private void QuitApplication()
     {
 #if UNITY_EDITOR

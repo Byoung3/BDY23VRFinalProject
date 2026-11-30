@@ -29,7 +29,6 @@ public class WorldGenerator : MonoBehaviour
     [Header("Trophy Settings")]
     public GameObject trophyPrefab;
     [Min(0)] public int excludedCenterChunkRadius = 1; // 1 excludes center 3x3 on 5x5+ worlds; auto-clamps to center chunk on 3x3 worlds
-   
 
     [Header("World Seed")]
     public bool randomizeSeedOnStart = true;
@@ -43,18 +42,30 @@ public class WorldGenerator : MonoBehaviour
 
     void Awake()
     {
+        if (Instance != null && Instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
         Instance = this;
     }
 
     void Start()
     {
+        if (chunkPrefab == null || worldSizeX <= 0 || worldSizeZ <= 0)
+        {
+            Debug.LogWarning("WorldGenerator is missing chunkPrefab or has invalid world dimensions.");
+            return;
+        }
+
+        chunks = new ChunkController[worldSizeX, 1, worldSizeZ];
+
         InitializeSeed();
         GenerateWorld();
         CarveCenterChamberAndSpawnPrefab();
         SpawnTrophyInPocket();
         PositionVRPlayer();
     }
-
 
     void InitializeSeed()
     {
@@ -81,8 +92,14 @@ public class WorldGenerator : MonoBehaviour
 
         Debug.Log($"World Seed: {ActiveSeed} | Noise Offset: {NoiseOffset}");
     }
+
     void GenerateWorld()
     {
+        if (chunks == null)
+        {
+            chunks = new ChunkController[worldSizeX, 1, worldSizeZ];
+        }
+
         // Step 1: Instantiate all chunks and populate voxel data first
         for (int x = 0; x < worldSizeX; x++)
         {
@@ -296,6 +313,7 @@ public class WorldGenerator : MonoBehaviour
         vrPlayerRig.position = spawnGlobal;
         vrPlayerRig.LookAt(centerGlobal);
     }
+
     void SpawnTrophyInPocket()
     {
         if (trophyPrefab == null)
@@ -379,10 +397,10 @@ public class WorldGenerator : MonoBehaviour
 
             Vector3Int[] neighbors =
             {
-            Vector3Int.right, Vector3Int.left,
-            Vector3Int.up, Vector3Int.down,
-            Vector3Int.forward, Vector3Int.back
-        };
+                Vector3Int.right, Vector3Int.left,
+                Vector3Int.up, Vector3Int.down,
+                Vector3Int.forward, Vector3Int.back
+            };
 
             foreach (Vector3Int dir in neighbors)
             {

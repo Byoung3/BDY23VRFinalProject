@@ -9,10 +9,20 @@ public class HandLightOreFeeder : MonoBehaviour
     [Header("Held Ore Setup")]
     public GameObject lightOreHandPrefab;
     public Transform handHoldPoint;
+    public Vector3 localOffset = Vector3.zero;
+    public Vector3 localEulerAngles = Vector3.zero;
 
     private GameObject activeHeldOre;
 
     public bool IsHoldingOre => activeHeldOre != null;
+
+    void OnEnable()
+    {
+        if (aButtonAction.action != null && !aButtonAction.action.enabled)
+        {
+            aButtonAction.action.Enable();
+        }
+    }
 
     void Update()
     {
@@ -26,6 +36,7 @@ public class HandLightOreFeeder : MonoBehaviour
         {
             if (IsHoldingOre)
             {
+                // Put ore back without consuming if not yet given to a limen
                 ClearHeldOre();
             }
             else
@@ -37,13 +48,35 @@ public class HandLightOreFeeder : MonoBehaviour
 
     private void SpawnOreInHand()
     {
-        if (lightOreHandPrefab == null || LightOreGameManager.Instance == null) return;
-        if (!LightOreGameManager.Instance.HasLightOre(1)) return;
+        if (lightOreHandPrefab == null)
+        {
+            Debug.LogWarning("HandLightOreFeeder is missing lightOreHandPrefab.");
+            return;
+        }
 
-        Transform parent = handHoldPoint != null ? handHoldPoint : transform;
-        activeHeldOre = Instantiate(lightOreHandPrefab, parent);
-        activeHeldOre.transform.localPosition = Vector3.zero;
-        activeHeldOre.transform.localRotation = Quaternion.identity;
+        if (LightOreGameManager.Instance == null || !LightOreGameManager.Instance.HasLightOre(1))
+        {
+            return;
+        }
+
+        Transform anchor = handHoldPoint != null ? handHoldPoint : transform;
+        activeHeldOre = Instantiate(lightOreHandPrefab, anchor);
+        activeHeldOre.transform.localPosition = localOffset;
+        activeHeldOre.transform.localRotation = Quaternion.Euler(localEulerAngles);
+
+        // Strip or disable any non-trigger physics colliders so the held ore never blocks or collides physically
+        Collider[] allColliders = activeHeldOre.GetComponentsInChildren<Collider>(true);
+        foreach (Collider c in allColliders)
+        {
+            c.isTrigger = true;
+        }
+
+        Rigidbody[] allBodies = activeHeldOre.GetComponentsInChildren<Rigidbody>(true);
+        foreach (Rigidbody r in allBodies)
+        {
+            r.isKinematic = true;
+            r.useGravity = false;
+        }
 
         HeldLightOre heldComponent = activeHeldOre.GetComponent<HeldLightOre>();
         if (heldComponent == null)

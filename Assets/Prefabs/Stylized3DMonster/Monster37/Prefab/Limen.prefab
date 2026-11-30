@@ -11,7 +11,7 @@ GameObject:
   - component: {fileID: 5333476231939318599}
   - component: {fileID: 5912858480614801866}
   - component: {fileID: 9196610675503821751}
-  - component: {fileID: -1360776897763049076}
+  - component: {fileID: -2521153150114406645}
   m_Layer: 9
   m_Name: Limen
   m_TagString: Limen
@@ -47,11 +47,21 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1f6a085960b67c5419e04636d29f616b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LimenMiner
-  moveSpeed: 5
-  jumpHeight: 2
+  walkSpeed: 3.2
+  climbSpeed: 3
+  stepHopForce: 4.2
   turnSpeed: 720
   standOffDistance: 1.15
+  aboveBlockReachBonus: 1
   pollInterval: 0.1
+  maxChaseTime: 12
+  wallCheckDistance: 0.65
+  groundCheckDistance: 0.65
+  hopCooldown: 0
+  maxClimbHeightAboveStart: 10
+  solidCollisionMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
   dirtMineTime: 0.5
   stoneyDirtMineTime: 1
   stoneMineTime: 2
@@ -67,6 +77,8 @@ MonoBehaviour:
   healthyLightColor: {r: 1, g: 1, b: 1, a: 1}
   dyingLightColor: {r: 1, g: 0, b: 0, a: 1}
   turnOffLightOnDeath: 1
+  destroyDelayOnDeath: 0
+  deathEffectPrefab: {fileID: 0}
   isBusy: 0
 --- !u!54 &9196610675503821751
 Rigidbody:
@@ -95,8 +107,8 @@ Rigidbody:
   m_Interpolate: 0
   m_Constraints: 0
   m_CollisionDetection: 0
---- !u!65 &-1360776897763049076
-BoxCollider:
+--- !u!136 &-2521153150114406645
+CapsuleCollider:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
@@ -113,9 +125,11 @@ BoxCollider:
   m_IsTrigger: 0
   m_ProvidesContacts: 0
   m_Enabled: 1
-  serializedVersion: 3
-  m_Size: {x: 1, y: 1.5, z: 0.85}
-  m_Center: {x: 0, y: 0.75, z: 0}
+  serializedVersion: 2
+  m_Radius: 0.5
+  m_Height: 1.5
+  m_Direction: 1
+  m_Center: {x: 0, y: 0, z: 0}
 --- !u!1 &3782579945384177857
 GameObject:
   m_ObjectHideFlags: 0

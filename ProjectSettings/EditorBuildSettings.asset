@@ -9,11 +9,11 @@ EditorBuildSettings:
     path: Assets/Scenes/SampleScene.unity
     guid: 55daccc09a3b69647bbab145b54a3ab3
   - enabled: 1
-    path: Assets/Scenes/MainScene/MainScene.unity
-    guid: 4114b4a8f77ca64438dce7aa6eeb623a
-  - enabled: 1
     path: Assets/Scenes/MenuScene/Menu.unity
     guid: 6891dc81cf105f049905eaafe5391dd7
+  - enabled: 1
+    path: Assets/Scenes/MainScene/MainScene.unity
+    guid: 4114b4a8f77ca64438dce7aa6eeb623a
   - enabled: 1
     path: Assets/Scenes/DeathScene/YouLose.unity
     guid: e0acbd4aeda627345acda22bf8c5027c

@@ -23,13 +23,14 @@ public class ChunkMeshBuilder
     };
 
     private const int variantsPerBlock = 2;
+    private const int worldSeed = 1337;
 
     public Mesh GenerateMesh(ChunkData chunk, ChunkController north, ChunkController south, ChunkController east, ChunkController west, Vector3 chunkWorldPos)
     {
         List<Vector3> vertices = new List<Vector3>();
         List<Vector2> uvs = new List<Vector2>();
 
-        // 7 total submeshes: 0-1 Stone, 2-3 Dirt, 4-5 StoneyDirt, 6 Bedrock
+        // 8 submeshes: 0-1 Stone, 2-3 Dirt, 4-5 StoneyDirt, 6 Bedrock, 7 LightOre
         List<int>[] submeshTriangles = new List<int>[8];
         for (int i = 0; i < 8; i++) submeshTriangles[i] = new List<int>();
 
@@ -46,11 +47,10 @@ public class ChunkMeshBuilder
 
                     Vector3 blockLocalPos = new Vector3(x, y, z);
 
-                    // Inside the x/y/z loop in GenerateMesh():
                     int maxVariants = (blockType == BlockType.Bedrock || blockType == BlockType.LightOre) ? 1 : variantsPerBlock;
 
-                    // Simple random selection (50% chance for each variant when maxVariants is 2)
-                    int variantIndex = GetBlockVariant(maxVariants);
+                    // Deterministic per-voxel variant based on world position so breaking blocks never shifts variants
+                    int variantIndex = GetBlockVariant(chunkWorldPos, x, y, z, maxVariants);
                     int baseSubmeshIndex = GetBaseSubmeshIndex(blockType);
                     int targetSubmesh = baseSubmeshIndex + variantIndex;
 
@@ -91,12 +91,26 @@ public class ChunkMeshBuilder
             default: return 0;
         }
     }
-    private int GetBlockVariant(int maxVariants)
+
+    private int GetBlockVariant(Vector3 chunkWorldPos, int localX, int localY, int localZ, int maxVariants)
     {
         if (maxVariants <= 1) return 0;
-        // Random.Range(min, max) is exclusive on the max integer bound, 
-        // so Random.Range(0, 2) returns either 0 or 1 with equal 50% probability.
-        return Random.Range(0, maxVariants);
+
+        int worldX = Mathf.RoundToInt(chunkWorldPos.x) + localX;
+        int worldY = Mathf.RoundToInt(chunkWorldPos.y) + localY;
+        int worldZ = Mathf.RoundToInt(chunkWorldPos.z) + localZ;
+
+        unchecked
+        {
+            int hash = worldSeed;
+            hash = hash * 374761393 + worldX * 668265263;
+            hash = hash * 374761393 + worldY * 2147483647;
+            hash = hash * 374761393 + worldZ * 1274126177;
+            hash ^= (hash >> 13);
+            hash *= 1274126177;
+            hash ^= (hash >> 16);
+            return (hash & int.MaxValue) % maxVariants;
+        }
     }
 
     private void AddFace(List<Vector3> vertices, List<Vector2> uvs, List<int> triangles, Vector3 blockPos, int faceIndex, ref int vertexIndex)
@@ -139,11 +153,9 @@ public class ChunkMeshBuilder
 
         return true;
     }
-    // Add this helper method to ChunkMeshBuilder:
+
     private bool IsOpenSpace(BlockType type)
     {
         return type == BlockType.Air || type == BlockType.Trophy;
     }
 }
-
-    

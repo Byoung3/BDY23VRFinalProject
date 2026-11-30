@@ -14,29 +14,49 @@ public class VRVoxelMiner : MonoBehaviour
     public InputActionProperty triggerAction;
     public float maxReachDistance = 10f;
 
+    [Header("Visible Raycast Line")]
+    public LineRenderer rayLine;
+    public Color validTargetColor = Color.green;
+    public Color noTargetColor = new Color(1f, 1f, 1f, 0.35f);
+    public float lineStartWidth = 0.01f;
+    public float lineEndWidth = 0.005f;
+
     [Header("Hover Preview Cursor (Optional)")]
     public Transform hoverCursor;
     public float hoverScale = 1.01f;
 
     private bool hasValidTarget = false;
+    private Vector3 rayEndPoint;
     private ChunkController hoveredChunk;
     private Vector3Int hoveredVoxelCoords;
     private Vector3 hoveredVoxelWorldCenter;
     private Quaternion hoveredVoxelRotation;
 
-    // Add this field to VRVoxelMiner:
     private HandLightOreFeeder oreFeeder;
 
     void Awake()
     {
         oreFeeder = GetComponent<HandLightOreFeeder>();
+
+        if (rayLine == null)
+        {
+            rayLine = GetComponent<LineRenderer>();
+        }
+
+        if (rayLine != null)
+        {
+            rayLine.positionCount = 2;
+            rayLine.useWorldSpace = true;
+            rayLine.startWidth = lineStartWidth;
+            rayLine.endWidth = lineEndWidth;
+        }
     }
 
     void Update()
     {
-        // Stop all mining/selection once all Limens have died
         if (LightOreGameManager.Instance != null && LightOreGameManager.Instance.IsGameEnded)
         {
+            SetRayVisible(false);
             if (hoverCursor != null && hoverCursor.gameObject.activeSelf)
             {
                 hoverCursor.gameObject.SetActive(false);
@@ -44,10 +64,9 @@ public class VRVoxelMiner : MonoBehaviour
             return;
         }
 
-        // Pause voxel raycasting while holding Light Ore or pressing A to spawn ore
-        // Pause voxel raycasting while holding Light Ore
         if (oreFeeder != null && oreFeeder.IsHoldingOre)
         {
+            SetRayVisible(false);
             if (hoverCursor != null && hoverCursor.gameObject.activeSelf)
             {
                 hoverCursor.gameObject.SetActive(false);
@@ -56,6 +75,7 @@ public class VRVoxelMiner : MonoBehaviour
         }
 
         UpdateHoveredVoxel();
+        UpdateRayVisual();
         UpdateHoverCursor();
 
         if (triggerAction.action != null && triggerAction.action.WasPressedThisFrame() && hasValidTarget)
@@ -79,12 +99,15 @@ public class VRVoxelMiner : MonoBehaviour
         hoveredChunk = null;
 
         Ray ray = new Ray(transform.position, transform.forward);
+        rayEndPoint = ray.origin + ray.direction * maxReachDistance;
+
         if (!Physics.Raycast(ray, out RaycastHit hit, maxReachDistance))
         {
             return;
         }
 
-        // Allow selecting the 3D Trophy prefab inside its 1x1x1 pocket
+        rayEndPoint = hit.point;
+
         TrophyTarget trophy = hit.collider.GetComponentInParent<TrophyTarget>();
         if (trophy != null && trophy.chunk != null && trophy.chunk.Data != null)
         {
@@ -105,7 +128,6 @@ public class VRVoxelMiner : MonoBehaviour
             return;
         }
 
-        // Step slightly inside the hit block along the inward normal to get the hit voxel rather than its neighbor
         Vector3 hitPointInsideBlock = hit.point - (hit.normal * 0.01f);
         Vector3 localPos = chunk.transform.InverseTransformPoint(hitPointInsideBlock);
 
@@ -129,6 +151,27 @@ public class VRVoxelMiner : MonoBehaviour
         hoveredVoxelCoords = new Vector3Int(x, y, z);
         hoveredVoxelWorldCenter = chunk.transform.TransformPoint(new Vector3(x + 0.5f, y + 0.5f, z + 0.5f));
         hoveredVoxelRotation = chunk.transform.rotation;
+    }
+
+    void UpdateRayVisual()
+    {
+        if (rayLine == null) return;
+
+        SetRayVisible(true);
+        rayLine.SetPosition(0, transform.position);
+        rayLine.SetPosition(1, rayEndPoint);
+
+        Color activeColor = hasValidTarget ? validTargetColor : noTargetColor;
+        rayLine.startColor = activeColor;
+        rayLine.endColor = activeColor;
+    }
+
+    void SetRayVisible(bool visible)
+    {
+        if (rayLine != null && rayLine.enabled != visible)
+        {
+            rayLine.enabled = visible;
+        }
     }
 
     void UpdateHoverCursor()

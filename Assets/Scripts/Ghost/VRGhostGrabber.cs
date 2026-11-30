@@ -1,108 +1,109 @@
+using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem;
+using UnityEngine.XR;
 
 public class VRGhostGrabber : MonoBehaviour
 {
-    [Header("VR Input (B on Right Hand / Y on Left Hand)")]
-    public InputActionProperty secondaryButtonAction;
-    [Tooltip("Optional second button binding if you want both B and Y active on the same controller.")]
-    public InputActionProperty alternateButtonAction;
-
     [Header("Grab Settings")]
-    public Transform grabPoint;
-    public float grabRadius = 0.22f;
-    public LayerMask ghostLayer;
+    public Transform holdAnchor;
+    public float grabRadius = 2.5f;
+    public LayerMask ghostLayerMask = ~0;
 
     private GhostEnemy heldGhost;
-    private readonly Collider[] overlapBuffer = new Collider[12];
-
-    public bool IsHoldingGhost => heldGhost != null;
+    private bool prevLeftSecondary = false;
+    private bool prevRightSecondary = false;
 
     void Update()
     {
-        if (LightOreGameManager.Instance != null && LightOreGameManager.Instance.IsGameEnded)
+        bool pressed = WasSecondaryButtonJustPressed() || Input.GetKeyDown(KeyCode.B) || Input.GetKeyDown(KeyCode.Y);
+
+        if (pressed)
         {
-            ReleaseCurrentGhost();
-            return;
-        }
-
-        bool buttonPressedThisFrame = IsActionPressedThisFrame(secondaryButtonAction)
-                                   || IsActionPressedThisFrame(alternateButtonAction);
-
-        bool buttonHeld = IsActionHeld(secondaryButtonAction)
-                       || IsActionHeld(alternateButtonAction);
-
-        if (heldGhost == null)
-        {
-            if (buttonPressedThisFrame)
+            if (heldGhost != null)
+            {
+                ReleaseGhost();
+            }
+            else
             {
                 TryGrabNearestGhost();
             }
         }
-        else
+
+        if (heldGhost != null && holdAnchor != null)
         {
-            if (buttonHeld)
+            CharacterController cc = heldGhost.GetComponent<CharacterController>();
+            if (cc != null)
             {
-                heldGhost.UpdateSqueeze(Time.deltaTime);
+                cc.enabled = false;
+                heldGhost.transform.position = holdAnchor.position;
+                heldGhost.transform.rotation = holdAnchor.rotation;
+                cc.enabled = true;
             }
             else
             {
-                ReleaseCurrentGhost();
+                heldGhost.transform.position = holdAnchor.position;
+                heldGhost.transform.rotation = holdAnchor.rotation;
             }
         }
     }
 
-    private bool IsActionPressedThisFrame(InputActionProperty actionProp)
+    private bool WasSecondaryButtonJustPressed()
     {
-        return actionProp.action != null && actionProp.action.WasPressedThisFrame();
+        bool leftNow = ReadHandSecondary(XRNode.LeftHand);
+        bool rightNow = ReadHandSecondary(XRNode.RightHand);
+
+        bool justPressed = (leftNow && !prevLeftSecondary) || (rightNow && !prevRightSecondary);
+
+        prevLeftSecondary = leftNow;
+        prevRightSecondary = rightNow;
+        return justPressed;
     }
 
-    private bool IsActionHeld(InputActionProperty actionProp)
+    private bool ReadHandSecondary(XRNode node)
     {
-        return actionProp.action != null && actionProp.action.IsPressed();
+        InputDevice device = InputDevices.GetDeviceAtXRNode(node);
+        if (!device.isValid) return false;
+
+        if (device.TryGetFeatureValue(CommonUsages.secondaryButton, out bool isPressed))
+        {
+            return isPressed;
+        }
+        return false;
     }
 
     private void TryGrabNearestGhost()
     {
-        Transform anchor = grabPoint != null ? grabPoint : transform;
-        int hitCount = Physics.OverlapSphereNonAlloc(
-            anchor.position,
-            grabRadius,
-            overlapBuffer,
-            ghostLayer,
-            QueryTriggerInteraction.Collide
-        );
+        Vector3 origin = holdAnchor != null ? holdAnchor.position : transform.position;
+        Collider[] hits = Physics.OverlapSphere(origin, grabRadius, ghostLayerMask, QueryTriggerInteraction.Collide);
 
-        GhostEnemy closestGhost = null;
-        float bestDistSqr = Mathf.Infinity;
+        GhostEnemy closest = null;
+        float bestDist = float.MaxValue;
 
-        for (int i = 0; i < hitCount; i++)
+        foreach (Collider hit in hits)
         {
-            Collider col = overlapBuffer[i];
-            if (col == null) continue;
+            GhostEnemy ghost = hit.GetComponentInParent<GhostEnemy>();
+            if (ghost == null) continue;
 
-            GhostEnemy ghost = col.GetComponentInParent<GhostEnemy>();
-            if (ghost == null || ghost.IsGrabbed) continue;
-
-            float distSqr = (ghost.transform.position - anchor.position).sqrMagnitude;
-            if (distSqr < bestDistSqr)
+            float d = Vector3.Distance(origin, ghost.transform.position);
+            if (d < bestDist)
             {
-                bestDistSqr = distSqr;
-                closestGhost = ghost;
+                bestDist = d;
+                closest = ghost;
             }
         }
 
-        if (closestGhost != null && closestGhost.TryGrab(anchor))
+        if (closest != null)
         {
-            heldGhost = closestGhost;
+            heldGhost = closest;
+            heldGhost.SendMessage("OnGrabbed", SendMessageOptions.DontRequireReceiver);
         }
     }
 
-    private void ReleaseCurrentGhost()
+    private void ReleaseGhost()
     {
         if (heldGhost != null)
         {
-            heldGhost.Release();
+            heldGhost.SendMessage("OnReleased", SendMessageOptions.DontRequireReceiver);
             heldGhost = null;
         }
     }
