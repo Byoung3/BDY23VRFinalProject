@@ -6,5 +6,6 @@ public enum BlockType : byte
     Stone=1,
     Dirt=2,
     StoneyDirt=3,
-    Bedrock=4
+    Bedrock=4,
+    LightOre=5
 }

@@ -30,8 +30,8 @@ public class ChunkMeshBuilder
         List<Vector2> uvs = new List<Vector2>();
 
         // 7 total submeshes: 0-1 Stone, 2-3 Dirt, 4-5 StoneyDirt, 6 Bedrock
-        List<int>[] submeshTriangles = new List<int>[7];
-        for (int i = 0; i < 7; i++) submeshTriangles[i] = new List<int>();
+        List<int>[] submeshTriangles = new List<int>[8];
+        for (int i = 0; i < 8; i++) submeshTriangles[i] = new List<int>();
 
         int globalVertexIndex = 0;
 
@@ -46,7 +46,8 @@ public class ChunkMeshBuilder
 
                     Vector3 blockLocalPos = new Vector3(x, y, z);
 
-                    int maxVariants = (blockType == BlockType.Bedrock) ? 1 : variantsPerBlock;
+                    // Inside the x/y/z loop in GenerateMesh():
+                    int maxVariants = (blockType == BlockType.Bedrock || blockType == BlockType.LightOre) ? 1 : variantsPerBlock;
 
                     // Simple random selection (50% chance for each variant when maxVariants is 2)
                     int variantIndex = GetBlockVariant(maxVariants);
@@ -68,8 +69,8 @@ public class ChunkMeshBuilder
         mesh.vertices = vertices.ToArray();
         mesh.uv = uvs.ToArray();
 
-        mesh.subMeshCount = 7;
-        for (int i = 0; i < 7; i++)
+        mesh.subMeshCount = 8;
+        for (int i = 0; i < 8; i++)
         {
             mesh.SetTriangles(submeshTriangles[i].ToArray(), i);
         }
@@ -86,10 +87,10 @@ public class ChunkMeshBuilder
             case BlockType.Dirt: return 2;
             case BlockType.StoneyDirt: return 4;
             case BlockType.Bedrock: return 6;
+            case BlockType.LightOre: return 7;
             default: return 0;
         }
     }
-
     private int GetBlockVariant(int maxVariants)
     {
         if (maxVariants <= 1) return 0;
@@ -139,3 +140,5 @@ public class ChunkMeshBuilder
         return true;
     }
 }
+
+    

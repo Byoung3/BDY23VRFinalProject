@@ -24,8 +24,37 @@ public class VRVoxelMiner : MonoBehaviour
     private Vector3 hoveredVoxelWorldCenter;
     private Quaternion hoveredVoxelRotation;
 
+    // Add this field to VRVoxelMiner:
+    private HandLightOreFeeder oreFeeder;
+
+    void Awake()
+    {
+        oreFeeder = GetComponent<HandLightOreFeeder>();
+    }
+
     void Update()
     {
+        // Stop all mining/selection once all Limens have died
+        if (LightOreGameManager.Instance != null && LightOreGameManager.Instance.IsGameOver)
+        {
+            if (hoverCursor != null && hoverCursor.gameObject.activeSelf)
+            {
+                hoverCursor.gameObject.SetActive(false);
+            }
+            return;
+        }
+
+        // Pause voxel raycasting while holding Light Ore or pressing A to spawn ore
+        // Pause voxel raycasting while holding Light Ore
+        if (oreFeeder != null && oreFeeder.IsHoldingOre)
+        {
+            if (hoverCursor != null && hoverCursor.gameObject.activeSelf)
+            {
+                hoverCursor.gameObject.SetActive(false);
+            }
+            return;
+        }
+
         UpdateHoveredVoxel();
         UpdateHoverCursor();
 

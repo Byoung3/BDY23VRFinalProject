@@ -15,13 +15,26 @@ public class LimenMiner : MonoBehaviour
     public float dirtMineTime = 0.4f;
     public float stoneyDirtMineTime = 0.8f;
     public float stoneMineTime = 1.5f;
+    public float lightOreMineTime = 1.2f;
 
     [Header("Mining Animation (Optional)")]
     public Animator animator;
     public string miningBoolParameter = "IsMining";
 
+    [Header("Point Light & Life")]
+    public Light limenLight;
+    public float maxLightLife = 60f;          // Seconds from full brightness to death
+    public float lightRestoreAmount = 30f;    // Life restored per Light Ore fed
+    public float maxLightIntensity = 3f;
+    public float minDimIntensity = 0.2f;      // Dim light level at the moment of death
+    public Color healthyLightColor = new Color(1f, 0.92f, 0.72f);
+    public Color dyingLightColor = Color.red;
+    public bool turnOffLightOnDeath = false;
+
     [HideInInspector]
     public bool isBusy = false;
+
+    public bool IsDead { get; private set; } = false;
 
     private Rigidbody rb;
     private Collider col;
@@ -29,13 +42,16 @@ public class LimenMiner : MonoBehaviour
     private int miningBoolHash;
     private bool hasMiningParam = false;
 
+    private float currentLightLife;
+    private bool hasActiveTarget = false;
+    private VoxelSelectionQueue.SelectedVoxel activeTarget;
+
     void Awake()
     {
         rb = GetComponent<Rigidbody>();
         col = GetComponent<Collider>();
         col.isTrigger = false;
 
-        // Enable gravity so the limen falls naturally when idle or unassisted
         rb.useGravity = true;
         rb.constraints = RigidbodyConstraints.FreezeRotation;
         rb.interpolation = RigidbodyInterpolation.Interpolate;
@@ -44,6 +60,11 @@ public class LimenMiner : MonoBehaviour
         if (animator == null)
         {
             animator = GetComponentInChildren<Animator>();
+        }
+
+        if (limenLight == null)
+        {
+            limenLight = GetComponentInChildren<Light>();
         }
 
         if (animator != null && !string.IsNullOrEmpty(miningBoolParameter))
@@ -58,10 +79,36 @@ public class LimenMiner : MonoBehaviour
                 }
             }
         }
+
+        currentLightLife = maxLightLife;
+        UpdateLightVisuals();
+    }
+
+    void Start()
+    {
+        if (LightOreGameManager.Instance != null)
+        {
+            LightOreGameManager.Instance.RegisterLimen(this);
+        }
     }
 
     void Update()
     {
+        if (IsDead) return;
+
+        // Drain light life over time
+        currentLightLife = Mathf.Max(0f, currentLightLife - Time.deltaTime);
+        UpdateLightVisuals();
+
+        if (currentLightLife <= 0f)
+        {
+            Die();
+            return;
+        }
+
+        if (LightOreGameManager.Instance != null && LightOreGameManager.Instance.IsGameOver)
+            return;
+
         if (isBusy || VoxelSelectionQueue.Instance == null) return;
 
         pollTimer += Time.deltaTime;
@@ -71,6 +118,57 @@ public class LimenMiner : MonoBehaviour
         if (VoxelSelectionQueue.Instance.TryClaimClosestVoxel(rb.position, out VoxelSelectionQueue.SelectedVoxel target))
         {
             StartCoroutine(MoveAndMineRoutine(target));
+        }
+    }
+
+    public bool FeedLightOre()
+    {
+        if (IsDead) return false;
+
+        currentLightLife = Mathf.Min(maxLightLife, currentLightLife + lightRestoreAmount);
+        UpdateLightVisuals();
+        return true;
+    }
+
+    private void UpdateLightVisuals()
+    {
+        if (limenLight == null) return;
+
+        float normalizedLife = maxLightLife > 0f ? Mathf.Clamp01(currentLightLife / maxLightLife) : 0f;
+        limenLight.intensity = Mathf.Lerp(minDimIntensity, maxLightIntensity, normalizedLife);
+        limenLight.color = Color.Lerp(dyingLightColor, healthyLightColor, normalizedLife);
+    }
+
+    private void Die()
+    {
+        if (IsDead) return;
+
+        IsDead = true;
+        isBusy = true;
+        StopAllCoroutines();
+        SetMiningAnimation(false);
+
+        rb.useGravity = true;
+
+        if (hasActiveTarget && VoxelSelectionQueue.Instance != null)
+        {
+            VoxelSelectionQueue.Instance.ReleaseClaim(activeTarget.chunk, activeTarget.coords);
+            hasActiveTarget = false;
+        }
+
+        if (limenLight != null)
+        {
+            limenLight.intensity = minDimIntensity;
+            limenLight.color = dyingLightColor;
+            if (turnOffLightOnDeath)
+            {
+                limenLight.enabled = false;
+            }
+        }
+
+        if (LightOreGameManager.Instance != null)
+        {
+            LightOreGameManager.Instance.NotifyLimenDied(this);
         }
     }
 
@@ -84,6 +182,8 @@ public class LimenMiner : MonoBehaviour
                 return stoneyDirtMineTime;
             case BlockType.Stone:
                 return stoneMineTime;
+            case BlockType.LightOre:
+                return lightOreMineTime;
             case BlockType.Bedrock:
             case BlockType.Air:
             default:
@@ -101,8 +201,6 @@ public class LimenMiner : MonoBehaviour
 
         Vector3 dirFromBlock = toLimen.normalized;
         Vector3 standPos = blockCenter + dirFromBlock * standOffDistance;
-
-        // Keep stand position slightly above the block's bottom plane so it doesn't clip straight into the floor
         standPos.y = Mathf.Max(standPos.y, blockCenter.y - 0.25f);
         return standPos;
     }
@@ -110,7 +208,7 @@ public class LimenMiner : MonoBehaviour
     private void RotateToward(Vector3 targetWorldPos, float deltaTime)
     {
         Vector3 direction = targetWorldPos - transform.position;
-        direction.y = 0f; // Rotate horizontally toward the block so the limen doesn't tilt upside down
+        direction.y = 0f;
         if (direction.sqrMagnitude < 0.0001f) return;
 
         Quaternion desiredRot = Quaternion.LookRotation(direction.normalized, Vector3.up);
@@ -128,6 +226,8 @@ public class LimenMiner : MonoBehaviour
     private IEnumerator MoveAndMineRoutine(VoxelSelectionQueue.SelectedVoxel target)
     {
         isBusy = true;
+        hasActiveTarget = true;
+        activeTarget = target;
         SetMiningAnimation(false);
 
         Vector3 startPos = rb.position;
@@ -135,7 +235,6 @@ public class LimenMiner : MonoBehaviour
         float journeyProgress = 0f;
         bool reachedTarget = false;
 
-        // Temporarily pause gravity during the controlled arc jump to the mining spot
         bool previousGravity = rb.useGravity;
         rb.useGravity = false;
 
@@ -143,7 +242,7 @@ public class LimenMiner : MonoBehaviour
         {
             yield return new WaitForFixedUpdate();
 
-            if (target.chunk == null || target.chunk.Data == null)
+            if (IsDead || target.chunk == null || target.chunk.Data == null)
             {
                 break;
             }
@@ -169,14 +268,12 @@ public class LimenMiner : MonoBehaviour
             }
         }
 
-        // Restore gravity once the move phase ends
         rb.useGravity = previousGravity;
 
-        if (reachedTarget && target.chunk != null && target.chunk.Data != null)
+        if (!IsDead && reachedTarget && target.chunk != null && target.chunk.Data != null)
         {
             rb.MovePosition(standPos);
 
-            // Snap/orient cleanly toward the block before starting the mining animation
             Vector3 lookDir = target.worldCenter - transform.position;
             lookDir.y = 0f;
             if (lookDir.sqrMagnitude > 0.0001f)
@@ -196,7 +293,7 @@ public class LimenMiner : MonoBehaviour
 
                 while (elapsed < mineDuration)
                 {
-                    if (VoxelSelectionQueue.Instance != null && !VoxelSelectionQueue.Instance.IsSelected(target.chunk, target.coords))
+                    if (IsDead || (VoxelSelectionQueue.Instance != null && !VoxelSelectionQueue.Instance.IsSelected(target.chunk, target.coords)))
                     {
                         canceled = true;
                         break;
@@ -207,15 +304,20 @@ public class LimenMiner : MonoBehaviour
                     yield return null;
                 }
 
-                // Always stop the mining animation as soon as mining finishes or is canceled
                 SetMiningAnimation(false);
 
-                if (!canceled && elapsed >= mineDuration && target.chunk != null && target.chunk.Data != null)
+                if (!IsDead && !canceled && elapsed >= mineDuration && target.chunk != null && target.chunk.Data != null)
                 {
                     BlockType finalType = target.chunk.Data.map[target.coords.x, target.coords.y, target.coords.z];
                     if (finalType != BlockType.Air && finalType != BlockType.Bedrock)
                     {
                         target.chunk.ModifyBlock(target.coords.x, target.coords.y, target.coords.z, BlockType.Air);
+
+                        if (finalType == BlockType.LightOre && LightOreGameManager.Instance != null)
+                        {
+                            LightOreGameManager.Instance.AddLightOre(1);
+                        }
+
                         if (VoxelSelectionQueue.Instance != null)
                         {
                             VoxelSelectionQueue.Instance.RemoveVoxel(target.chunk, target.coords);
@@ -227,22 +329,17 @@ public class LimenMiner : MonoBehaviour
                     VoxelSelectionQueue.Instance.ReleaseClaim(target.chunk, target.coords);
                 }
             }
-            else
+            else if (VoxelSelectionQueue.Instance != null)
             {
-                if (VoxelSelectionQueue.Instance != null)
-                {
-                    VoxelSelectionQueue.Instance.RemoveVoxel(target.chunk, target.coords);
-                }
+                VoxelSelectionQueue.Instance.RemoveVoxel(target.chunk, target.coords);
             }
         }
-        else
+        else if (VoxelSelectionQueue.Instance != null)
         {
-            if (VoxelSelectionQueue.Instance != null)
-            {
-                VoxelSelectionQueue.Instance.ReleaseClaim(target.chunk, target.coords);
-            }
+            VoxelSelectionQueue.Instance.ReleaseClaim(target.chunk, target.coords);
         }
 
+        hasActiveTarget = false;
         SetMiningAnimation(false);
         isBusy = false;
     }

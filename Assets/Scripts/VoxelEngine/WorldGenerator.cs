@@ -18,6 +18,10 @@ public class WorldGenerator : MonoBehaviour
     [Range(0f, 1f)] public float caveThreshold = 0.52f;
     public float detailNoiseScale = 0.08f;
 
+    [Header("Light Ore Settings")]
+public float lightOreNoiseScale = 0.14f;
+[Range(0f, 1f)] public float lightOreThreshold = 0.72f;
+
     private ChunkController[,,] chunks;
 
     void Start()
@@ -117,21 +121,34 @@ public class WorldGenerator : MonoBehaviour
                     }
                     else
                     {
-                        float detailXY = Mathf.PerlinNoise(worldX * detailNoiseScale, y * detailNoiseScale);
-                        float detailYZ = Mathf.PerlinNoise(y * detailNoiseScale, worldZ * detailNoiseScale);
-                        float detailNoise = detailXY + detailYZ;
+                        // Offset coordinates so ore pockets don't overlap cave/dirt noise patterns
+                        float oreXY = Mathf.PerlinNoise((worldX + 137f) * lightOreNoiseScale, (y + 137f) * lightOreNoiseScale);
+                        float oreYZ = Mathf.PerlinNoise((y + 137f) * lightOreNoiseScale, (worldZ + 137f) * lightOreNoiseScale);
+                        float oreXZ = Mathf.PerlinNoise((worldX + 137f) * lightOreNoiseScale, (worldZ + 137f) * lightOreNoiseScale);
+                        float oreNoise = (oreXY + oreYZ + oreXZ) / 3f;
 
-                        if (detailNoise > 0.85f)
+                        if (oreNoise > lightOreThreshold)
                         {
-                            data.map[x, y, z] = BlockType.Dirt;
-                        }
-                        else if (detailNoise > 0.55f)
-                        {
-                            data.map[x, y, z] = BlockType.StoneyDirt;
+                            data.map[x, y, z] = BlockType.LightOre;
                         }
                         else
                         {
-                            data.map[x, y, z] = BlockType.Stone;
+                            float detailXY = Mathf.PerlinNoise(worldX * detailNoiseScale, y * detailNoiseScale);
+                            float detailYZ = Mathf.PerlinNoise(y * detailNoiseScale, worldZ * detailNoiseScale);
+                            float detailNoise = detailXY + detailYZ;
+
+                            if (detailNoise > 0.85f)
+                            {
+                                data.map[x, y, z] = BlockType.Dirt;
+                            }
+                            else if (detailNoise > 0.55f)
+                            {
+                                data.map[x, y, z] = BlockType.StoneyDirt;
+                            }
+                            else
+                            {
+                                data.map[x, y, z] = BlockType.Stone;
+                            }
                         }
                     }
                 }

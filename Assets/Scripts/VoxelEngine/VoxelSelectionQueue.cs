@@ -158,4 +158,16 @@ public class VoxelSelectionQueue : MonoBehaviour
             }
         }
     }
+
+    public void ClearAllSelections()
+    {
+        for (int i = selectedVoxels.Count - 1; i >= 0; i--)
+        {
+            if (selectedVoxels[i].highlightInstance != null)
+            {
+                Destroy(selectedVoxels[i].highlightInstance);
+            }
+        }
+        selectedVoxels.Clear();
+    }
 }
