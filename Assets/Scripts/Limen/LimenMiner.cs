@@ -12,10 +12,11 @@ public class LimenMiner : MonoBehaviour
     public float pollInterval = 0.1f;
 
     [Header("Mining Durations (Seconds)")]
-    public float dirtMineTime = 0.4f;
-    public float stoneyDirtMineTime = 0.8f;
+    public float dirtMineTime = 0.5f;
+    public float stoneyDirtMineTime = 1f;
     public float stoneMineTime = 1.5f;
     public float lightOreMineTime = 1.2f;
+    public float trophyMineTime = 2f;
 
     [Header("Mining Animation (Optional)")]
     public Animator animator;
@@ -95,6 +96,7 @@ public class LimenMiner : MonoBehaviour
     void Update()
     {
         if (IsDead) return;
+        if (LightOreGameManager.Instance != null && LightOreGameManager.Instance.IsGameEnded) return;
 
         // Drain light life over time
         currentLightLife = Mathf.Max(0f, currentLightLife - Time.deltaTime);
@@ -184,6 +186,8 @@ public class LimenMiner : MonoBehaviour
                 return stoneMineTime;
             case BlockType.LightOre:
                 return lightOreMineTime;
+            case BlockType.Trophy:
+                return trophyMineTime;
             case BlockType.Bedrock:
             case BlockType.Air:
             default:
@@ -317,7 +321,17 @@ public class LimenMiner : MonoBehaviour
                         {
                             LightOreGameManager.Instance.AddLightOre(1);
                         }
-
+                        else if (finalType == BlockType.Trophy)
+                        {
+                            if (TrophyTarget.Instance != null)
+                            {
+                                TrophyTarget.Instance.OnMined();
+                            }
+                            if (LightOreGameManager.Instance != null)
+                            {
+                                LightOreGameManager.Instance.TriggerWin();
+                            }
+                        }
                         if (VoxelSelectionQueue.Instance != null)
                         {
                             VoxelSelectionQueue.Instance.RemoveVoxel(target.chunk, target.coords);
@@ -342,5 +356,17 @@ public class LimenMiner : MonoBehaviour
         hasActiveTarget = false;
         SetMiningAnimation(false);
         isBusy = false;
+    }
+    public void DrainLight(float amount)
+    {
+        if (IsDead || amount <= 0f) return;
+
+        currentLightLife = Mathf.Max(0f, currentLightLife - amount);
+        UpdateLightVisuals();
+
+        if (currentLightLife <= 0f)
+        {
+            Die();
+        }
     }
 }

@@ -35,7 +35,7 @@ public class VRVoxelMiner : MonoBehaviour
     void Update()
     {
         // Stop all mining/selection once all Limens have died
-        if (LightOreGameManager.Instance != null && LightOreGameManager.Instance.IsGameOver)
+        if (LightOreGameManager.Instance != null && LightOreGameManager.Instance.IsGameEnded)
         {
             if (hoverCursor != null && hoverCursor.gameObject.activeSelf)
             {
@@ -82,6 +82,21 @@ public class VRVoxelMiner : MonoBehaviour
         if (!Physics.Raycast(ray, out RaycastHit hit, maxReachDistance))
         {
             return;
+        }
+
+        // Allow selecting the 3D Trophy prefab inside its 1x1x1 pocket
+        TrophyTarget trophy = hit.collider.GetComponentInParent<TrophyTarget>();
+        if (trophy != null && trophy.chunk != null && trophy.chunk.Data != null)
+        {
+            if (trophy.chunk.Data.map[trophy.coords.x, trophy.coords.y, trophy.coords.z] == BlockType.Trophy)
+            {
+                hasValidTarget = true;
+                hoveredChunk = trophy.chunk;
+                hoveredVoxelCoords = trophy.coords;
+                hoveredVoxelWorldCenter = trophy.worldCenter;
+                hoveredVoxelRotation = trophy.chunk.transform.rotation;
+                return;
+            }
         }
 
         ChunkController chunk = hit.collider.GetComponent<ChunkController>();

@@ -19,25 +19,68 @@ public class WorldGenerator : MonoBehaviour
     public float detailNoiseScale = 0.08f;
 
     [Header("Light Ore Settings")]
-public float lightOreNoiseScale = 0.14f;
-[Range(0f, 1f)] public float lightOreThreshold = 0.72f;
+    public float lightOreNoiseScale = 0.14f;
+    [Range(0f, 1f)] public float lightOreThreshold = 0.72f;
 
+    [Header("Limen Spawning")]
+    [Min(1)] public int startingLimenCount = 3;
+    public float limenSpawnRadius = 1.2f;
+
+    [Header("Trophy Settings")]
+    public GameObject trophyPrefab;
+    [Min(0)] public int excludedCenterChunkRadius = 1; // 1 excludes center 3x3 on 5x5+ worlds; auto-clamps to center chunk on 3x3 worlds
+   
+
+    [Header("World Seed")]
+    public bool randomizeSeedOnStart = true;
+    public int seed = 12345;
+
+    public int ActiveSeed { get; private set; }
+    public Vector3 NoiseOffset { get; private set; }
     private ChunkController[,,] chunks;
+
+    public static WorldGenerator Instance { get; private set; }
+
+    void Awake()
+    {
+        Instance = this;
+    }
 
     void Start()
     {
-        if (chunkPrefab == null || worldSizeX <= 0 || worldSizeZ <= 0)
-        {
-            Debug.LogWarning("WorldGenerator is missing chunkPrefab or has invalid world dimensions.");
-            return;
-        }
-
-        chunks = new ChunkController[worldSizeX, 1, worldSizeZ];
+        InitializeSeed();
         GenerateWorld();
         CarveCenterChamberAndSpawnPrefab();
+        SpawnTrophyInPocket();
         PositionVRPlayer();
     }
 
+
+    void InitializeSeed()
+    {
+        if (randomizeSeedOnStart)
+        {
+            // Guid hash guarantees a unique seed even on rapid restarts
+            ActiveSeed = System.Guid.NewGuid().GetHashCode();
+        }
+        else
+        {
+            ActiveSeed = seed;
+        }
+
+        // Seeds UnityEngine.Random for ore placement, trophy location, etc.
+        Random.InitState(ActiveSeed);
+
+        // Keep offsets within [-10000, 10000] to avoid float precision artifacts in Mathf.PerlinNoise
+        System.Random prng = new System.Random(ActiveSeed);
+        NoiseOffset = new Vector3(
+            prng.Next(-10000, 10000),
+            prng.Next(-10000, 10000),
+            prng.Next(-10000, 10000)
+        );
+
+        Debug.Log($"World Seed: {ActiveSeed} | Noise Offset: {NoiseOffset}");
+    }
     void GenerateWorld()
     {
         // Step 1: Instantiate all chunks and populate voxel data first
@@ -98,8 +141,8 @@ public float lightOreNoiseScale = 0.14f;
         {
             for (int z = 0; z < ChunkData.Depth; z++)
             {
-                float worldX = x + globalOffsetX;
-                float worldZ = z + globalOffsetZ;
+                float sampleX = x + globalOffsetX + NoiseOffset.x;
+                float sampleZ = z + globalOffsetZ + NoiseOffset.z;
 
                 for (int y = 0; y < ChunkData.Height; y++)
                 {
@@ -109,10 +152,12 @@ public float lightOreNoiseScale = 0.14f;
                         continue;
                     }
 
-                    float xy = Mathf.PerlinNoise(worldX * caveNoiseScale, y * caveNoiseScale);
-                    float yz = Mathf.PerlinNoise(y * caveNoiseScale, worldZ * caveNoiseScale);
-                    float xz = Mathf.PerlinNoise(worldX * caveNoiseScale, worldZ * caveNoiseScale);
+                    float sampleY = y + NoiseOffset.y;
 
+                    // 1. Cave carving noise
+                    float xy = Mathf.PerlinNoise(sampleX * caveNoiseScale, sampleY * caveNoiseScale);
+                    float yz = Mathf.PerlinNoise(sampleY * caveNoiseScale, sampleZ * caveNoiseScale);
+                    float xz = Mathf.PerlinNoise(sampleX * caveNoiseScale, sampleZ * caveNoiseScale);
                     float caveNoise = (xy + yz + xz) / 3f;
 
                     if (caveNoise > caveThreshold)
@@ -121,10 +166,10 @@ public float lightOreNoiseScale = 0.14f;
                     }
                     else
                     {
-                        // Offset coordinates so ore pockets don't overlap cave/dirt noise patterns
-                        float oreXY = Mathf.PerlinNoise((worldX + 137f) * lightOreNoiseScale, (y + 137f) * lightOreNoiseScale);
-                        float oreYZ = Mathf.PerlinNoise((y + 137f) * lightOreNoiseScale, (worldZ + 137f) * lightOreNoiseScale);
-                        float oreXZ = Mathf.PerlinNoise((worldX + 137f) * lightOreNoiseScale, (worldZ + 137f) * lightOreNoiseScale);
+                        // 2. Light Ore vein noise (offset by 137 so pockets don't mirror cave shapes)
+                        float oreXY = Mathf.PerlinNoise((sampleX + 137f) * lightOreNoiseScale, (sampleY + 137f) * lightOreNoiseScale);
+                        float oreYZ = Mathf.PerlinNoise((sampleY + 137f) * lightOreNoiseScale, (sampleZ + 137f) * lightOreNoiseScale);
+                        float oreXZ = Mathf.PerlinNoise((sampleX + 137f) * lightOreNoiseScale, (sampleZ + 137f) * lightOreNoiseScale);
                         float oreNoise = (oreXY + oreYZ + oreXZ) / 3f;
 
                         if (oreNoise > lightOreThreshold)
@@ -133,8 +178,9 @@ public float lightOreNoiseScale = 0.14f;
                         }
                         else
                         {
-                            float detailXY = Mathf.PerlinNoise(worldX * detailNoiseScale, y * detailNoiseScale);
-                            float detailYZ = Mathf.PerlinNoise(y * detailNoiseScale, worldZ * detailNoiseScale);
+                            // 3. Dirt & StoneyDirt detail noise
+                            float detailXY = Mathf.PerlinNoise(sampleX * detailNoiseScale, sampleY * detailNoiseScale);
+                            float detailYZ = Mathf.PerlinNoise(sampleY * detailNoiseScale, sampleZ * detailNoiseScale);
                             float detailNoise = detailXY + detailYZ;
 
                             if (detailNoise > 0.85f)
@@ -208,21 +254,28 @@ public float lightOreNoiseScale = 0.14f;
 
         if (centerPrefab != null)
         {
-            // Center of the carved voxel chamber in WorldGenerator local space
             Vector3 chamberCenterLocal = new Vector3(centerX + 0.5f, centerY + 0.5f, centerZ + 0.5f);
-            GameObject spawnedPrefab = Instantiate(centerPrefab, transform);
-            spawnedPrefab.name = "CenterLimen";
-            spawnedPrefab.transform.localPosition = chamberCenterLocal;
-            spawnedPrefab.transform.localRotation = Quaternion.identity;
-            spawnedPrefab.transform.localScale = Vector3.one;
 
-            Rigidbody rb = spawnedPrefab.GetComponent<Rigidbody>();
-            if (rb != null)
+            for (int i = 0; i < startingLimenCount; i++)
             {
-                rb.position = spawnedPrefab.transform.position;
-                rb.rotation = spawnedPrefab.transform.rotation;
-                rb.linearVelocity = Vector3.zero;
-                rb.angularVelocity = Vector3.zero;
+                float angle = (i / (float)startingLimenCount) * Mathf.PI * 2f;
+                Vector3 localOffset = (startingLimenCount == 1)
+                    ? Vector3.zero
+                    : new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * limenSpawnRadius;
+
+                Vector3 spawnWorldPos = transform.TransformPoint(chamberCenterLocal + localOffset);
+                GameObject spawnedLimen = Instantiate(centerPrefab, spawnWorldPos, transform.rotation, transform);
+                spawnedLimen.name = $"Limen_{i + 1}";
+                spawnedLimen.transform.localScale = Vector3.one;
+
+                Rigidbody rb = spawnedLimen.GetComponent<Rigidbody>();
+                if (rb != null)
+                {
+                    rb.position = spawnWorldPos;
+                    rb.rotation = transform.rotation;
+                    rb.linearVelocity = Vector3.zero;
+                    rb.angularVelocity = Vector3.zero;
+                }
             }
         }
     }
@@ -242,5 +295,160 @@ public float lightOreNoiseScale = 0.14f;
 
         vrPlayerRig.position = spawnGlobal;
         vrPlayerRig.LookAt(centerGlobal);
+    }
+    void SpawnTrophyInPocket()
+    {
+        if (trophyPrefab == null)
+        {
+            Debug.LogWarning("WorldGenerator is missing trophyPrefab.");
+            return;
+        }
+
+        int centerChunkX = worldSizeX / 2;
+        int centerChunkZ = worldSizeZ / 2;
+
+        // Auto-clamp so a 3x3 world excludes the center chunk (1,1), while 5x5+ worlds exclude the center 3x3+ chunks
+        int maxValidRadius = Mathf.Max(0, Mathf.Min(worldSizeX, worldSizeZ) / 2 - 1);
+        int safeExcludedRadius = Mathf.Clamp(excludedCenterChunkRadius, 0, maxValidRadius);
+
+        List<Vector2Int> outerChunks = new List<Vector2Int>();
+        for (int cx = 0; cx < worldSizeX; cx++)
+        {
+            for (int cz = 0; cz < worldSizeZ; cz++)
+            {
+                bool isCenterChunk = Mathf.Abs(cx - centerChunkX) <= safeExcludedRadius
+                                  && Mathf.Abs(cz - centerChunkZ) <= safeExcludedRadius;
+                if (!isCenterChunk)
+                {
+                    outerChunks.Add(new Vector2Int(cx, cz));
+                }
+            }
+        }
+
+        if (outerChunks.Count == 0)
+        {
+            outerChunks.Add(new Vector2Int(0, 0));
+        }
+
+        ChunkController chosenChunk = null;
+        Vector3Int chosenCoords = Vector3Int.zero;
+        bool foundSolidPocket = false;
+
+        // Keep 1-block interior margin so all 6 pocket walls stay inside the same chunk and off bedrock
+        int minX = 1, maxX = ChunkData.Width - 2;
+        int minY = 2, maxY = ChunkData.Height - 3;
+        int minZ = 1, maxZ = ChunkData.Depth - 2;
+
+        // Try to find a fully enclosed solid spot so carving 1 voxel forms a natural 1x1x1 pocket
+        for (int attempt = 0; attempt < 250; attempt++)
+        {
+            Vector2Int chunkIdx = outerChunks[Random.Range(0, outerChunks.Count)];
+            ChunkController candidateChunk = chunks[chunkIdx.x, 0, chunkIdx.y];
+            if (candidateChunk == null || candidateChunk.Data == null) continue;
+
+            int x = Random.Range(minX, maxX + 1);
+            int y = Random.Range(minY, maxY + 1);
+            int z = Random.Range(minZ, maxZ + 1);
+
+            BlockType[,,] map = candidateChunk.Data.map;
+            if (map[x, y, z] != BlockType.Air &&
+                map[x + 1, y, z] != BlockType.Air &&
+                map[x - 1, y, z] != BlockType.Air &&
+                map[x, y + 1, z] != BlockType.Air &&
+                map[x, y - 1, z] != BlockType.Air &&
+                map[x, y, z + 1] != BlockType.Air &&
+                map[x, y, z - 1] != BlockType.Air)
+            {
+                chosenChunk = candidateChunk;
+                chosenCoords = new Vector3Int(x, y, z);
+                foundSolidPocket = true;
+                break;
+            }
+        }
+
+        // Fallback: pick a random outer chunk position and seal any open sides with Stone to form a 1x1x1 pocket
+        if (!foundSolidPocket)
+        {
+            Vector2Int chunkIdx = outerChunks[Random.Range(0, outerChunks.Count)];
+            chosenChunk = chunks[chunkIdx.x, 0, chunkIdx.y];
+            chosenCoords = new Vector3Int(
+                Random.Range(minX, maxX + 1),
+                Random.Range(minY, maxY + 1),
+                Random.Range(minZ, maxZ + 1)
+            );
+
+            Vector3Int[] neighbors =
+            {
+            Vector3Int.right, Vector3Int.left,
+            Vector3Int.up, Vector3Int.down,
+            Vector3Int.forward, Vector3Int.back
+        };
+
+            foreach (Vector3Int dir in neighbors)
+            {
+                Vector3Int n = chosenCoords + dir;
+                if (chosenChunk.Data.map[n.x, n.y, n.z] == BlockType.Air)
+                {
+                    chosenChunk.Data.map[n.x, n.y, n.z] = BlockType.Stone;
+                }
+            }
+        }
+
+        chosenChunk.Data.map[chosenCoords.x, chosenCoords.y, chosenCoords.z] = BlockType.Trophy;
+        chosenChunk.RebuildMesh();
+
+        Vector3 trophyWorldCenter = chosenChunk.transform.TransformPoint(
+            new Vector3(chosenCoords.x + 0.5f, chosenCoords.y + 0.5f, chosenCoords.z + 0.5f)
+        );
+
+        GameObject trophyObj = Instantiate(trophyPrefab, trophyWorldCenter, chosenChunk.transform.rotation, chosenChunk.transform);
+        trophyObj.name = "HiddenTrophy";
+
+        TrophyTarget target = trophyObj.GetComponent<TrophyTarget>();
+        if (target == null)
+        {
+            target = trophyObj.AddComponent<TrophyTarget>();
+        }
+        target.Initialize(chosenChunk, chosenCoords, trophyWorldCenter);
+    }
+
+    public Vector3 GetRandomEdgeWorldPosition(float verticalSpread = 10f)
+    {
+        float totalWidth = worldSizeX * ChunkData.Width;
+        float totalDepth = worldSizeZ * ChunkData.Depth;
+        float centerY = ChunkData.Height * 0.5f;
+
+        // Keep 1 block clear of bedrock floor/ceiling
+        float y = Mathf.Clamp(
+            centerY + Random.Range(-verticalSpread, verticalSpread),
+            2f,
+            ChunkData.Height - 3f
+        );
+
+        float x;
+        float z;
+        int edge = Random.Range(0, 4);
+
+        switch (edge)
+        {
+            case 0: // West edge
+                x = 1f;
+                z = Random.Range(1f, totalDepth - 1f);
+                break;
+            case 1: // East edge
+                x = totalWidth - 1f;
+                z = Random.Range(1f, totalDepth - 1f);
+                break;
+            case 2: // South edge
+                x = Random.Range(1f, totalWidth - 1f);
+                z = 1f;
+                break;
+            default: // North edge
+                x = Random.Range(1f, totalWidth - 1f);
+                z = totalDepth - 1f;
+                break;
+        }
+
+        return transform.TransformPoint(new Vector3(x, y, z));
     }
 }

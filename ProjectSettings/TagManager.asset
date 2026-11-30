@@ -5,6 +5,8 @@ TagManager:
   serializedVersion: 3
   tags:
   - Limen
+  - Anchor
+  - Hand
   layers:
   - Default
   - TransparentFX
@@ -12,11 +14,11 @@ TagManager:
   - 
   - Water
   - UI
-  - 
-  - 
-  - 
-  - 
-  - 
+  - VRHand
+  - MenuCube
+  - HeldOre
+  - Limen
+  - Ghost
   - 
   - 
   - 

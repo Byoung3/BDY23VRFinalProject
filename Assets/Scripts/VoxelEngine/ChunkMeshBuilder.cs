@@ -42,7 +42,7 @@ public class ChunkMeshBuilder
                 for (int z = 0; z < ChunkData.Depth; z++)
                 {
                     BlockType blockType = chunk.map[x, y, z];
-                    if (blockType == BlockType.Air) continue;
+                    if (IsOpenSpace(blockType)) continue;
 
                     Vector3 blockLocalPos = new Vector3(x, y, z);
 
@@ -129,15 +129,20 @@ public class ChunkMeshBuilder
 
         if (nx >= 0 && nx < ChunkData.Width && ny >= 0 && ny < ChunkData.Height && nz >= 0 && nz < ChunkData.Depth)
         {
-            return chunk.map[nx, ny, nz] == BlockType.Air;
+            return IsOpenSpace(chunk.map[nx, ny, nz]);
         }
 
-        if (nz >= ChunkData.Depth && north != null) return north.Data.map[nx, ny, 0] == BlockType.Air;
-        if (nz < 0 && south != null) return south.Data.map[nx, ny, ChunkData.Depth - 1] == BlockType.Air;
-        if (nx >= ChunkData.Width && east != null) return east.Data.map[0, ny, nz] == BlockType.Air;
-        if (nx < 0 && west != null) return west.Data.map[ChunkData.Width - 1, ny, nz] == BlockType.Air;
+        if (nz >= ChunkData.Depth && north != null) return IsOpenSpace(north.Data.map[nx, ny, 0]);
+        if (nz < 0 && south != null) return IsOpenSpace(south.Data.map[nx, ny, ChunkData.Depth - 1]);
+        if (nx >= ChunkData.Width && east != null) return IsOpenSpace(east.Data.map[0, ny, nz]);
+        if (nx < 0 && west != null) return IsOpenSpace(west.Data.map[ChunkData.Width - 1, ny, nz]);
 
         return true;
+    }
+    // Add this helper method to ChunkMeshBuilder:
+    private bool IsOpenSpace(BlockType type)
+    {
+        return type == BlockType.Air || type == BlockType.Trophy;
     }
 }
 

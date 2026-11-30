@@ -16,7 +16,7 @@ public class HandLightOreFeeder : MonoBehaviour
 
     void Update()
     {
-        if (LightOreGameManager.Instance != null && LightOreGameManager.Instance.IsGameOver)
+        if (LightOreGameManager.Instance != null && LightOreGameManager.Instance.IsGameEnded)
         {
             ClearHeldOre();
             return;

@@ -14,11 +14,17 @@ public class LightOreGameManager : MonoBehaviour
 
     [Header("Game Over & Ending Scene")]
     public GameObject gameOverPanel;
-    public string endingSceneName = "EndingScene";
+    public string endingSceneName = "YouLose.unity";
     public float sceneLoadDelay = 2f;
+
+    [Header("Win & Victory Scene")]
+    public GameObject winPanel;
+    public string winSceneName = "YouWin.unity";
 
     public int LightOreCount { get; private set; }
     public bool IsGameOver { get; private set; }
+    public bool HasWon { get; private set; }
+    public bool IsGameEnded => IsGameOver || HasWon;
 
     private readonly HashSet<LimenMiner> livingLimens = new HashSet<LimenMiner>();
 
@@ -33,10 +39,16 @@ public class LightOreGameManager : MonoBehaviour
         Instance = this;
         LightOreCount = startingLightOre;
         IsGameOver = false;
+        HasWon = false;
 
         if (gameOverPanel != null)
         {
             gameOverPanel.SetActive(false);
+        }
+
+        if (winPanel != null)
+        {
+            winPanel.SetActive(false);
         }
 
         UpdateUI();
@@ -54,7 +66,7 @@ public class LightOreGameManager : MonoBehaviour
     {
         livingLimens.Remove(limen);
 
-        if (livingLimens.Count == 0 && !IsGameOver)
+        if (livingLimens.Count == 0 && !IsGameEnded)
         {
             TriggerGameOver();
         }
@@ -80,6 +92,30 @@ public class LightOreGameManager : MonoBehaviour
         return true;
     }
 
+    public void TriggerWin()
+    {
+        if (IsGameEnded) return;
+
+        HasWon = true;
+
+        if (VoxelSelectionQueue.Instance != null)
+        {
+            VoxelSelectionQueue.Instance.ClearAllSelections();
+        }
+
+        if (winPanel != null)
+        {
+            winPanel.SetActive(true);
+        }
+
+        if (!string.IsNullOrEmpty(winSceneName))
+        {
+            StartCoroutine(LoadSceneRoutine(winSceneName));
+        }
+
+        Debug.Log("Trophy mined! You win!");
+    }
+
     private void TriggerGameOver()
     {
         IsGameOver = true;
@@ -96,18 +132,20 @@ public class LightOreGameManager : MonoBehaviour
 
         if (!string.IsNullOrEmpty(endingSceneName))
         {
-            StartCoroutine(LoadEndingSceneRoutine());
+            StartCoroutine(LoadSceneRoutine(endingSceneName));
         }
+
+        Debug.Log("All Limens have died. Game Over!");
     }
 
-    private IEnumerator LoadEndingSceneRoutine()
+    private IEnumerator LoadSceneRoutine(string sceneName)
     {
         if (sceneLoadDelay > 0f)
         {
             yield return new WaitForSeconds(sceneLoadDelay);
         }
 
-        SceneManager.LoadScene(endingSceneName);
+        SceneManager.LoadScene(sceneName);
     }
 
     private void UpdateUI()
@@ -116,5 +154,24 @@ public class LightOreGameManager : MonoBehaviour
         {
             lightOreText.text = $"Light Ore: {LightOreCount}";
         }
+    }
+    public LimenMiner GetClosestLivingLimen(Vector3 fromPosition)
+    {
+        LimenMiner closest = null;
+        float bestDistSqr = Mathf.Infinity;
+
+        foreach (LimenMiner limen in livingLimens)
+        {
+            if (limen == null || limen.IsDead) continue;
+
+            float distSqr = (limen.transform.position - fromPosition).sqrMagnitude;
+            if (distSqr < bestDistSqr)
+            {
+                bestDistSqr = distSqr;
+                closest = limen;
+            }
+        }
+
+        return closest;
     }
 }

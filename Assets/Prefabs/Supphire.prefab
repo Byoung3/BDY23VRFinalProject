@@ -68,6 +68,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: Supphire
       objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: cea817301b9c89745af4c5003b42e1f8, type: 3}
+      propertyPath: m_Layer
+      value: 8
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []

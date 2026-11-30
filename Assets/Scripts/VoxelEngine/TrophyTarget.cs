@@ -2,15 +2,26 @@ using UnityEngine;
 
 public class TrophyTarget : MonoBehaviour
 {
-    // Start is called once before the first execution of Update after the MonoBehaviour is created
-    void Start()
+    public static TrophyTarget Instance { get; private set; }
+
+    [HideInInspector] public ChunkController chunk;
+    [HideInInspector] public Vector3Int coords;
+    [HideInInspector] public Vector3 worldCenter;
+
+    public void Initialize(ChunkController targetChunk, Vector3Int voxelCoords, Vector3 voxelWorldCenter)
     {
-        
+        Instance = this;
+        chunk = targetChunk;
+        coords = voxelCoords;
+        worldCenter = voxelWorldCenter;
     }
 
-    // Update is called once per frame
-    void Update()
+    public void OnMined()
     {
-        
+        if (Instance == this)
+        {
+            Instance = null;
+        }
+        Destroy(gameObject);
     }
 }
