@@ -39,6 +39,13 @@ public class VoxelSelectionQueue : MonoBehaviour
         Instance = this;
     }
 
+    private bool IsWithinBounds(Vector3Int coords)
+    {
+        return coords.x >= 0 && coords.x < ChunkData.Width &&
+               coords.y >= 0 && coords.y < ChunkData.Height &&
+               coords.z >= 0 && coords.z < ChunkData.Depth;
+    }
+
     public bool IsSelected(ChunkController chunk, Vector3Int coords)
     {
         for (int i = 0; i < selectedVoxels.Count; i++)
@@ -54,7 +61,7 @@ public class VoxelSelectionQueue : MonoBehaviour
 
     public void SelectVoxel(ChunkController chunk, Vector3Int coords, Vector3 worldCenter)
     {
-        if (chunk == null || chunk.Data == null) return;
+        if (chunk == null || chunk.Data == null || !IsWithinBounds(coords)) return;
 
         BlockType type = chunk.Data.map[coords.x, coords.y, coords.z];
         if (type == BlockType.Air || type == BlockType.Bedrock) return;
@@ -118,8 +125,8 @@ public class VoxelSelectionQueue : MonoBehaviour
         {
             SelectedVoxel item = selectedVoxels[i];
 
-            // Clean up stale entries if block became Air/Bedrock or chunk was destroyed
-            if (item.chunk == null || item.chunk.Data == null)
+            // Clean up stale entries if block became Air/Bedrock, coords went out of bounds, or chunk was destroyed
+            if (item.chunk == null || item.chunk.Data == null || !IsWithinBounds(item.coords))
             {
                 if (item.highlightInstance != null) Destroy(item.highlightInstance);
                 selectedVoxels.RemoveAt(i);

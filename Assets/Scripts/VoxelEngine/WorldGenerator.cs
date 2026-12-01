@@ -26,9 +26,14 @@ public class WorldGenerator : MonoBehaviour
     [Min(1)] public int startingLimenCount = 3;
     public float limenSpawnRadius = 1.2f;
 
-    [Header("Trophy Settings")]
+    [Header("Trophy Prefab")]
     public GameObject trophyPrefab;
     [Min(0)] public int excludedCenterChunkRadius = 1; // 1 excludes center 3x3 on 5x5+ worlds; auto-clamps to center chunk on 3x3 worlds
+
+    [Header("Center Chamber Test Case")]
+    [Tooltip("When enabled, spawns one trophy inside the 5x5x5 cleared center area for quick testing.")]
+    public bool spawnTestItemsInCenterChamber = false;
+    public Vector3Int testTrophyOffset = new Vector3Int(2, 0, 1);
 
     [Header("World Seed")]
     public bool randomizeSeedOnStart = true;
@@ -63,6 +68,7 @@ public class WorldGenerator : MonoBehaviour
         InitializeSeed();
         GenerateWorld();
         CarveCenterChamberAndSpawnPrefab();
+        SpawnCenterChamberTestItems();
         SpawnTrophyInPocket();
         PositionVRPlayer();
     }
@@ -71,7 +77,6 @@ public class WorldGenerator : MonoBehaviour
     {
         if (randomizeSeedOnStart)
         {
-            // Guid hash guarantees a unique seed even on rapid restarts
             ActiveSeed = System.Guid.NewGuid().GetHashCode();
         }
         else
@@ -79,10 +84,8 @@ public class WorldGenerator : MonoBehaviour
             ActiveSeed = seed;
         }
 
-        // Seeds UnityEngine.Random for ore placement, trophy location, etc.
         Random.InitState(ActiveSeed);
 
-        // Keep offsets within [-10000, 10000] to avoid float precision artifacts in Mathf.PerlinNoise
         System.Random prng = new System.Random(ActiveSeed);
         NoiseOffset = new Vector3(
             prng.Next(-10000, 10000),
@@ -100,7 +103,6 @@ public class WorldGenerator : MonoBehaviour
             chunks = new ChunkController[worldSizeX, 1, worldSizeZ];
         }
 
-        // Step 1: Instantiate all chunks and populate voxel data first
         for (int x = 0; x < worldSizeX; x++)
         {
             for (int z = 0; z < worldSizeZ; z++)
@@ -125,7 +127,6 @@ public class WorldGenerator : MonoBehaviour
             }
         }
 
-        // Step 2: Link all neighbors before building meshes so border faces cull accurately
         for (int x = 0; x < worldSizeX; x++)
         {
             for (int z = 0; z < worldSizeZ; z++)
@@ -139,7 +140,6 @@ public class WorldGenerator : MonoBehaviour
             }
         }
 
-        // Step 3: Initialize and generate meshes once all neighbors are linked
         for (int x = 0; x < worldSizeX; x++)
         {
             for (int z = 0; z < worldSizeZ; z++)
@@ -171,7 +171,6 @@ public class WorldGenerator : MonoBehaviour
 
                     float sampleY = y + NoiseOffset.y;
 
-                    // 1. Cave carving noise
                     float xy = Mathf.PerlinNoise(sampleX * caveNoiseScale, sampleY * caveNoiseScale);
                     float yz = Mathf.PerlinNoise(sampleY * caveNoiseScale, sampleZ * caveNoiseScale);
                     float xz = Mathf.PerlinNoise(sampleX * caveNoiseScale, sampleZ * caveNoiseScale);
@@ -183,7 +182,6 @@ public class WorldGenerator : MonoBehaviour
                     }
                     else
                     {
-                        // 2. Light Ore vein noise (offset by 137 so pockets don't mirror cave shapes)
                         float oreXY = Mathf.PerlinNoise((sampleX + 137f) * lightOreNoiseScale, (sampleY + 137f) * lightOreNoiseScale);
                         float oreYZ = Mathf.PerlinNoise((sampleY + 137f) * lightOreNoiseScale, (sampleZ + 137f) * lightOreNoiseScale);
                         float oreXZ = Mathf.PerlinNoise((sampleX + 137f) * lightOreNoiseScale, (sampleZ + 137f) * lightOreNoiseScale);
@@ -195,7 +193,6 @@ public class WorldGenerator : MonoBehaviour
                         }
                         else
                         {
-                            // 3. Dirt & StoneyDirt detail noise
                             float detailXY = Mathf.PerlinNoise(sampleX * detailNoiseScale, sampleY * detailNoiseScale);
                             float detailYZ = Mathf.PerlinNoise(sampleY * detailNoiseScale, sampleZ * detailNoiseScale);
                             float detailNoise = detailXY + detailYZ;
@@ -327,7 +324,7 @@ public class WorldGenerator : MonoBehaviour
 
         Vector3 centerLocal = new Vector3(totalWorldWidth * 0.5f, ChunkData.Height * 0.5f, totalWorldDepth * 0.5f);
         float chunkSpan = Mathf.Min(ChunkData.Width, ChunkData.Depth);
-        float minDistance = 2f * chunkSpan; // At least 2 chunks away (64 units on 32x32 chunks)
+        float minDistance = 2f * chunkSpan;
         float maxDistance = Mathf.Max(minDistance + chunkSpan, Mathf.Min(totalWorldWidth, totalWorldDepth) * 0.42f);
 
         ChunkController chosenChunk = null;
@@ -336,7 +333,6 @@ public class WorldGenerator : MonoBehaviour
 
         for (int attempt = 0; attempt < 300; attempt++)
         {
-            // Bias toward minDistance so the trophy stays closer to the middle
             float biasedT = Mathf.Pow(Random.value, 1.8f);
             float dist = Mathf.Lerp(minDistance, maxDistance, biasedT);
             float angle = Random.Range(0f, Mathf.PI * 2f);
@@ -345,7 +341,6 @@ public class WorldGenerator : MonoBehaviour
             int wz = Mathf.RoundToInt(centerLocal.z + Mathf.Sin(angle) * dist);
             int wy = Random.Range(3, ChunkData.Height - 4);
 
-            // Keep 1-block margin from world/chunk edges so 6-neighbor pocket checks stay in bounds
             if (wx < 2 || wx >= totalWorldWidth - 2 || wz < 2 || wz >= totalWorldDepth - 2)
                 continue;
 
@@ -361,7 +356,6 @@ public class WorldGenerator : MonoBehaviour
             int lX = wx % ChunkData.Width;
             int lZ = wz % ChunkData.Depth;
 
-            // Keep inside chunk interior so all 6 neighbors stay in the same chunk
             if (lX < 1 || lX >= ChunkData.Width - 1 || lZ < 1 || lZ >= ChunkData.Depth - 1)
                 continue;
 
@@ -454,7 +448,6 @@ public class WorldGenerator : MonoBehaviour
         float totalDepth = worldSizeZ * ChunkData.Depth;
         float centerY = ChunkData.Height * 0.5f;
 
-        // Keep 1 block clear of bedrock floor/ceiling
         float y = Mathf.Clamp(
             centerY + Random.Range(-verticalSpread, verticalSpread),
             2f,
@@ -467,24 +460,77 @@ public class WorldGenerator : MonoBehaviour
 
         switch (edge)
         {
-            case 0: // West edge
+            case 0:
                 x = 1f;
                 z = Random.Range(1f, totalDepth - 1f);
                 break;
-            case 1: // East edge
+            case 1:
                 x = totalWidth - 1f;
                 z = Random.Range(1f, totalDepth - 1f);
                 break;
-            case 2: // South edge
+            case 2:
                 x = Random.Range(1f, totalWidth - 1f);
                 z = 1f;
                 break;
-            default: // North edge
+            default:
                 x = Random.Range(1f, totalWidth - 1f);
                 z = totalDepth - 1f;
                 break;
         }
 
         return transform.TransformPoint(new Vector3(x, y, z));
+    }
+
+    void SpawnCenterChamberTestItems()
+    {
+        if (!spawnTestItemsInCenterChamber || chunks == null || trophyPrefab == null) return;
+
+        int totalWorldWidth = worldSizeX * ChunkData.Width;
+        int totalWorldDepth = worldSizeZ * ChunkData.Depth;
+
+        int centerX = totalWorldWidth / 2;
+        int centerZ = totalWorldDepth / 2;
+        int centerY = ChunkData.Height / 2;
+
+        Vector3Int clampedTrophyOffset = new Vector3Int(
+            Mathf.Clamp(testTrophyOffset.x, -2, 2),
+            Mathf.Clamp(testTrophyOffset.y, -2, 2),
+            Mathf.Clamp(testTrophyOffset.z, -2, 2)
+        );
+
+        int wx = Mathf.Clamp(centerX + clampedTrophyOffset.x, 0, totalWorldWidth - 1);
+        int wz = Mathf.Clamp(centerZ + clampedTrophyOffset.z, 0, totalWorldDepth - 1);
+        int wy = Mathf.Clamp(centerY + clampedTrophyOffset.y, 1, ChunkData.Height - 2);
+
+        int cX = wx / ChunkData.Width;
+        int cZ = wz / ChunkData.Depth;
+        int lX = wx % ChunkData.Width;
+        int lZ = wz % ChunkData.Depth;
+
+        ChunkController targetChunk = chunks[cX, 0, cZ];
+        if (targetChunk == null || targetChunk.Data == null) return;
+
+        targetChunk.Data.map[lX, wy, lZ] = BlockType.Trophy;
+        targetChunk.RebuildMesh();
+
+        Vector3 worldCenter = targetChunk.transform.TransformPoint(
+            new Vector3(lX + 0.5f, wy + 0.5f, lZ + 0.5f)
+        );
+
+        GameObject spawnedObj = Instantiate(trophyPrefab, worldCenter, targetChunk.transform.rotation, targetChunk.transform);
+        spawnedObj.name = "TestCenterTrophy";
+        spawnedObj.SetActive(true);
+
+        foreach (Renderer r in spawnedObj.GetComponentsInChildren<Renderer>(true))
+        {
+            r.enabled = true;
+        }
+
+        TrophyTarget target = spawnedObj.GetComponent<TrophyTarget>();
+        if (target == null)
+        {
+            target = spawnedObj.AddComponent<TrophyTarget>();
+        }
+        target.Initialize(targetChunk, new Vector3Int(lX, wy, lZ), worldCenter);
     }
 }
