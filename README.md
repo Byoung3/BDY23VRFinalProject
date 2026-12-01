@@ -8,13 +8,13 @@ How to Play:
  - If all limens die, you lose!
  - If you mine the trophy, you win!
 
-
-Left Trigger - Deselect
-Right Trigger - Select
-A - Get Ore in Hand
-Grip - Move
-Y or B -Squeeze Ghosts
-X - Use 30 ore to get a 5 second line to the trophy
+Controls:
+ - Left Trigger - Deselect
+ - Right Trigger - Select
+ - A - Get Ore in Hand
+ - Grip - Move
+ - Y or B - Squeeze Ghosts
+- X - Use 30 ore to get a 5 second line to the trophy
 
 
 Assets Used:
