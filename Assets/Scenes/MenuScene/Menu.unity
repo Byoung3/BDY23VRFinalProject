@@ -1343,7 +1343,10 @@ MonoBehaviour:
 
     Grip - Move
 
-    Y or B -Squeeze Ghosts'
+    Y or B -Squeeze Ghosts
+
+    X - Use 30 ore to get
+    a 5 second line to the trophy'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
