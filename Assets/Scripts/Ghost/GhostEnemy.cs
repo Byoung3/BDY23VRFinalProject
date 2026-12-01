@@ -26,6 +26,8 @@ public class GhostEnemy : MonoBehaviour
     private VRGhostGrabber grabOwner;
     private Transform grabAnchor;
     private Vector3 initialScale;
+    private float baseFloatSpeed;
+    private float speedMultiplier = 1f;
     private float squeezeTimer = 0f;
     private float bobPhase;
     private bool consumed = false;
@@ -55,10 +57,22 @@ public class GhostEnemy : MonoBehaviour
 
         float minSpeed = Mathf.Min(minFloatSpeed, maxFloatSpeed);
         float maxSpeed = Mathf.Max(minFloatSpeed, maxFloatSpeed);
-        CurrentFloatSpeed = Random.Range(minSpeed, maxSpeed);
+        baseFloatSpeed = Random.Range(minSpeed, maxSpeed);
+        RecalculateFloatSpeed();
 
         initialScale = transform.localScale;
         bobPhase = Random.Range(0f, Mathf.PI * 2f);
+    }
+
+    public void SetSpeedMultiplier(float multiplier)
+    {
+        speedMultiplier = Mathf.Max(0.1f, multiplier);
+        RecalculateFloatSpeed();
+    }
+
+    private void RecalculateFloatSpeed()
+    {
+        CurrentFloatSpeed = baseFloatSpeed * speedMultiplier;
     }
 
     void Update()

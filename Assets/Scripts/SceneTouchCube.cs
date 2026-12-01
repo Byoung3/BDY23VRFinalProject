@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -48,6 +49,22 @@ public class SceneTouchCube : MonoBehaviour
     {
         Debug.Log($"[SceneTouchCube] OnCollisionEnter with '{collision.collider.name}' — check if a collider is not set as trigger.");
     }
+
+    private string SanitizeSceneName(string sceneName)
+    {
+        if (string.IsNullOrWhiteSpace(sceneName))
+            return string.Empty;
+
+        string trimmed = sceneName.Trim();
+        const string unityExt = ".unity";
+        if (trimmed.EndsWith(unityExt, System.StringComparison.OrdinalIgnoreCase))
+        {
+            trimmed = trimmed.Substring(0, trimmed.Length - unityExt.Length);
+        }
+
+        return trimmed;
+    }
+
     private void TryTrigger(Collider other)
     {
         if (hasTriggered || Time.timeSinceLevelLoad < activationDelay)
@@ -59,22 +76,26 @@ public class SceneTouchCube : MonoBehaviour
         if (action == CubeAction.QuitGame)
         {
             hasTriggered = true;
-            QuitApplication();
+            StartCoroutine(QuitApplicationDeferred());
             return;
         }
 
-        if (string.IsNullOrEmpty(targetSceneName))
+        string sceneToLoad = SanitizeSceneName(targetSceneName);
+        if (string.IsNullOrEmpty(sceneToLoad))
         {
             Debug.LogWarning($"SceneTouchCube on '{gameObject.name}' has no targetSceneName assigned.");
             return;
         }
 
         hasTriggered = true;
-        Debug.Log($"SceneTouchCube '{gameObject.name}' hit by '{other.name}' -> loading '{targetSceneName}'");
-        SceneManager.LoadScene(targetSceneName);
+        Debug.Log($"SceneTouchCube '{gameObject.name}' hit by '{other.name}' -> loading '{sceneToLoad}'");
+        SceneManager.LoadScene(sceneToLoad);
     }
-    private void QuitApplication()
+
+    private IEnumerator QuitApplicationDeferred()
     {
+        yield return null;
+
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.isPlaying = false;
 #else

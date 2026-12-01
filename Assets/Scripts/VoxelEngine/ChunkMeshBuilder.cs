@@ -156,6 +156,6 @@ public class ChunkMeshBuilder
 
     private bool IsOpenSpace(BlockType type)
     {
-        return type == BlockType.Air || type == BlockType.Trophy;
+        return type == BlockType.Air || type == BlockType.Trophy || type == BlockType.UpgradeNode;
     }
 }

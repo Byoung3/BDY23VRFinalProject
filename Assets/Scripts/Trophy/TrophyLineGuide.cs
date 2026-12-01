@@ -15,7 +15,7 @@ public class TrophyLineGuide : MonoBehaviour
     [Header("Anchors & Target")]
     [Tooltip("Start point of the line (e.g., active hand/cursor/grab anchor). Falls back to this transform.")]
     public Transform lineOrigin;
-    [Tooltip("Target trophy transform. If null at runtime, attempts to find a Trophy object.")]
+    [Tooltip("Target trophy transform. If null at runtime, attempts to find a TrophyTarget or Trophy object.")]
     public Transform trophyTarget;
     public Vector3 targetOffset = Vector3.zero;
 
@@ -61,13 +61,23 @@ public class TrophyLineGuide : MonoBehaviour
 
     void Start()
     {
-        if (trophyTarget == null)
+        ResolveTrophyTarget();
+    }
+
+    private void ResolveTrophyTarget()
+    {
+        if (trophyTarget != null) return;
+
+        if (TrophyTarget.Instance != null)
         {
-            GameObject trophyObj = GameObject.FindWithTag("Trophy");
-            if (trophyObj != null)
-            {
-                trophyTarget = trophyObj.transform;
-            }
+            trophyTarget = TrophyTarget.Instance.transform;
+            return;
+        }
+
+        GameObject trophyObj = GameObject.FindWithTag("Trophy");
+        if (trophyObj != null)
+        {
+            trophyTarget = trophyObj.transform;
         }
     }
 
@@ -79,6 +89,12 @@ public class TrophyLineGuide : MonoBehaviour
         }
 
         if (!isActive) return;
+
+        if (trophyTarget == null)
+        {
+            StopLine();
+            return;
+        }
 
         remainingTime -= Time.deltaTime;
         if (remainingTime <= 0f)
@@ -98,6 +114,7 @@ public class TrophyLineGuide : MonoBehaviour
             return false;
         }
 
+        ResolveTrophyTarget();
         if (trophyTarget == null)
         {
             if (logDebug) Debug.LogWarning("[TrophyLineGuide] No Trophy Target assigned or found.", this);

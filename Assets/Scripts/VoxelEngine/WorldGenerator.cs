@@ -26,13 +26,15 @@ public class WorldGenerator : MonoBehaviour
     [Min(1)] public int startingLimenCount = 3;
     public float limenSpawnRadius = 1.2f;
 
-    [Header("Trophy Prefab")]
+    [Header("Trophy & Upgrade Prefabs")]
     public GameObject trophyPrefab;
+    public GameObject chunkUpgradePrefab;
     [Min(0)] public int excludedCenterChunkRadius = 1; // 1 excludes center 3x3 on 5x5+ worlds; auto-clamps to center chunk on 3x3 worlds
 
     [Header("Center Chamber Test Case")]
-    [Tooltip("When enabled, spawns one trophy inside the 5x5x5 cleared center area for quick testing.")]
+    [Tooltip("When enabled, spawns one upgrade node and one trophy inside the cleared center area for quick testing.")]
     public bool spawnTestItemsInCenterChamber = false;
+    public Vector3Int testUpgradeOffset = new Vector3Int(-2, 0, 1);
     public Vector3Int testTrophyOffset = new Vector3Int(2, 0, 1);
 
     [Header("World Seed")]
@@ -67,6 +69,7 @@ public class WorldGenerator : MonoBehaviour
 
         InitializeSeed();
         GenerateWorld();
+        SpawnHiddenUpgradePerChunk();
         CarveCenterChamberAndSpawnPrefab();
         SpawnCenterChamberTestItems();
         SpawnTrophyInPocket();
@@ -483,7 +486,7 @@ public class WorldGenerator : MonoBehaviour
 
     void SpawnCenterChamberTestItems()
     {
-        if (!spawnTestItemsInCenterChamber || chunks == null || trophyPrefab == null) return;
+        if (!spawnTestItemsInCenterChamber || chunks == null) return;
 
         int totalWorldWidth = worldSizeX * ChunkData.Width;
         int totalWorldDepth = worldSizeZ * ChunkData.Depth;
@@ -492,15 +495,71 @@ public class WorldGenerator : MonoBehaviour
         int centerZ = totalWorldDepth / 2;
         int centerY = ChunkData.Height / 2;
 
-        Vector3Int clampedTrophyOffset = new Vector3Int(
-            Mathf.Clamp(testTrophyOffset.x, -2, 2),
-            Mathf.Clamp(testTrophyOffset.y, -2, 2),
-            Mathf.Clamp(testTrophyOffset.z, -2, 2)
+        int halfBound = Mathf.Max(0, Mathf.Max(1, chamberSize) / 2);
+
+        Vector3Int clampedUpgradeOffset = new Vector3Int(
+            Mathf.Clamp(testUpgradeOffset.x, -halfBound, halfBound),
+            Mathf.Clamp(testUpgradeOffset.y, -halfBound, halfBound),
+            Mathf.Clamp(testUpgradeOffset.z, -halfBound, halfBound)
         );
 
-        int wx = Mathf.Clamp(centerX + clampedTrophyOffset.x, 0, totalWorldWidth - 1);
-        int wz = Mathf.Clamp(centerZ + clampedTrophyOffset.z, 0, totalWorldDepth - 1);
-        int wy = Mathf.Clamp(centerY + clampedTrophyOffset.y, 1, ChunkData.Height - 2);
+        Vector3Int clampedTrophyOffset = new Vector3Int(
+            Mathf.Clamp(testTrophyOffset.x, -halfBound, halfBound),
+            Mathf.Clamp(testTrophyOffset.y, -halfBound, halfBound),
+            Mathf.Clamp(testTrophyOffset.z, -halfBound, halfBound)
+        );
+
+        if (clampedTrophyOffset == clampedUpgradeOffset && halfBound > 0)
+        {
+            clampedTrophyOffset.x = clampedUpgradeOffset.x < halfBound
+                ? clampedUpgradeOffset.x + 1
+                : clampedUpgradeOffset.x - 1;
+        }
+
+        if (chunkUpgradePrefab != null)
+        {
+            SpawnSingleTestObject(
+                centerX + clampedUpgradeOffset.x,
+                centerY + clampedUpgradeOffset.y,
+                centerZ + clampedUpgradeOffset.z,
+                BlockType.UpgradeNode,
+                chunkUpgradePrefab,
+                "TestCenterUpgrade",
+                isTrophy: false
+            );
+        }
+
+        if (trophyPrefab != null)
+        {
+            SpawnSingleTestObject(
+                centerX + clampedTrophyOffset.x,
+                centerY + clampedTrophyOffset.y,
+                centerZ + clampedTrophyOffset.z,
+                BlockType.Trophy,
+                trophyPrefab,
+                "TestCenterTrophy",
+                isTrophy: true
+            );
+        }
+    }
+
+    private void SpawnSingleTestObject(
+        int wx,
+        int wy,
+        int wz,
+        BlockType blockType,
+        GameObject prefab,
+        string objectName,
+        bool isTrophy)
+    {
+        if (prefab == null) return;
+
+        int totalWorldWidth = worldSizeX * ChunkData.Width;
+        int totalWorldDepth = worldSizeZ * ChunkData.Depth;
+
+        wx = Mathf.Clamp(wx, 0, totalWorldWidth - 1);
+        wz = Mathf.Clamp(wz, 0, totalWorldDepth - 1);
+        wy = Mathf.Clamp(wy, 1, ChunkData.Height - 2);
 
         int cX = wx / ChunkData.Width;
         int cZ = wz / ChunkData.Depth;
@@ -510,15 +569,15 @@ public class WorldGenerator : MonoBehaviour
         ChunkController targetChunk = chunks[cX, 0, cZ];
         if (targetChunk == null || targetChunk.Data == null) return;
 
-        targetChunk.Data.map[lX, wy, lZ] = BlockType.Trophy;
+        targetChunk.Data.map[lX, wy, lZ] = blockType;
         targetChunk.RebuildMesh();
 
         Vector3 worldCenter = targetChunk.transform.TransformPoint(
             new Vector3(lX + 0.5f, wy + 0.5f, lZ + 0.5f)
         );
 
-        GameObject spawnedObj = Instantiate(trophyPrefab, worldCenter, targetChunk.transform.rotation, targetChunk.transform);
-        spawnedObj.name = "TestCenterTrophy";
+        GameObject spawnedObj = Instantiate(prefab, worldCenter, targetChunk.transform.rotation, targetChunk.transform);
+        spawnedObj.name = objectName;
         spawnedObj.SetActive(true);
 
         foreach (Renderer r in spawnedObj.GetComponentsInChildren<Renderer>(true))
@@ -526,11 +585,91 @@ public class WorldGenerator : MonoBehaviour
             r.enabled = true;
         }
 
-        TrophyTarget target = spawnedObj.GetComponent<TrophyTarget>();
-        if (target == null)
+        if (isTrophy)
         {
-            target = spawnedObj.AddComponent<TrophyTarget>();
+            TrophyTarget target = spawnedObj.GetComponent<TrophyTarget>();
+            if (target == null)
+            {
+                target = spawnedObj.AddComponent<TrophyTarget>();
+            }
+            target.Initialize(targetChunk, new Vector3Int(lX, wy, lZ), worldCenter);
         }
-        target.Initialize(targetChunk, new Vector3Int(lX, wy, lZ), worldCenter);
+        else
+        {
+            ChunkUpgradeNode node = spawnedObj.GetComponent<ChunkUpgradeNode>();
+            if (node == null)
+            {
+                node = spawnedObj.AddComponent<ChunkUpgradeNode>();
+            }
+            node.Initialize(targetChunk, new Vector3Int(lX, wy, lZ), worldCenter);
+        }
+    }
+
+    void SpawnHiddenUpgradePerChunk()
+    {
+        if (chunkUpgradePrefab == null || chunks == null) return;
+
+        int totalWorldWidth = worldSizeX * ChunkData.Width;
+        int totalWorldDepth = worldSizeZ * ChunkData.Depth;
+        int centerX = totalWorldWidth / 2;
+        int centerZ = totalWorldDepth / 2;
+        int centerY = ChunkData.Height / 2;
+        int halfHole = Mathf.Max(1, chamberSize) / 2;
+
+        int minX = 1, maxX = ChunkData.Width - 2;
+        int minY = 2, maxY = ChunkData.Height - 3;
+        int minZ = 1, maxZ = ChunkData.Depth - 2;
+
+        for (int cx = 0; cx < worldSizeX; cx++)
+        {
+            for (int cz = 0; cz < worldSizeZ; cz++)
+            {
+                ChunkController chunk = chunks[cx, 0, cz];
+                if (chunk == null || chunk.Data == null) continue;
+
+                int x = Random.Range(minX, maxX + 1);
+                int y = Random.Range(minY, maxY + 1);
+                int z = Random.Range(minZ, maxZ + 1);
+
+                // Avoid placing a hidden chunk upgrade inside the center chamber
+                int wx = cx * ChunkData.Width + x;
+                int wz = cz * ChunkData.Depth + z;
+                if (Mathf.Abs(wx - centerX) <= halfHole &&
+                    Mathf.Abs(y - centerY) <= halfHole &&
+                    Mathf.Abs(wz - centerZ) <= halfHole)
+                {
+                    y = Mathf.Clamp(centerY + halfHole + 2, minY, maxY);
+                }
+
+                // Avoid overwriting the Trophy block
+                if (chunk.Data.map[x, y, z] == BlockType.Trophy)
+                {
+                    y = Mathf.Clamp(y + 1, minY, maxY);
+                }
+
+                chunk.Data.map[x, y, z] = BlockType.UpgradeNode;
+                chunk.RebuildMesh();
+
+                Vector3 worldCenter = chunk.transform.TransformPoint(
+                    new Vector3(x + 0.5f, y + 0.5f, z + 0.5f)
+                );
+
+                GameObject nodeObj = Instantiate(chunkUpgradePrefab, worldCenter, chunk.transform.rotation, chunk.transform);
+                nodeObj.name = $"HiddenUpgrade_{cx}_{cz}";
+                nodeObj.SetActive(true);
+
+                foreach (Renderer r in nodeObj.GetComponentsInChildren<Renderer>(true))
+                {
+                    r.enabled = true;
+                }
+
+                ChunkUpgradeNode node = nodeObj.GetComponent<ChunkUpgradeNode>();
+                if (node == null)
+                {
+                    node = nodeObj.AddComponent<ChunkUpgradeNode>();
+                }
+                node.Initialize(chunk, new Vector3Int(x, y, z), worldCenter);
+            }
+        }
     }
 }

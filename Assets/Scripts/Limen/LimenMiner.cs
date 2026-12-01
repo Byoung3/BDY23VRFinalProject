@@ -37,6 +37,7 @@ public class LimenMiner : MonoBehaviour
     public float stoneyDirtMineTime = 1f;
     public float stoneMineTime = 1.5f;
     public float lightOreMineTime = 1.2f;
+    public float upgradeNodeMineTime = 1.5f;
     public float trophyMineTime = 2f;
 
     [Header("Mining Animation (Optional)")]
@@ -291,25 +292,53 @@ public class LimenMiner : MonoBehaviour
         }
     }
 
-    private float GetMiningDuration(BlockType type)
+    private float GetMiningDuration(BlockType blockType)
     {
-        switch (type)
+        float baseDuration;
+        switch (blockType)
         {
             case BlockType.Dirt:
-                return dirtMineTime;
+                baseDuration = dirtMineTime;
+                break;
             case BlockType.StoneyDirt:
-                return stoneyDirtMineTime;
+                baseDuration = stoneyDirtMineTime;
+                break;
             case BlockType.Stone:
-                return stoneMineTime;
+                baseDuration = stoneMineTime;
+                break;
             case BlockType.LightOre:
-                return lightOreMineTime;
+                baseDuration = lightOreMineTime;
+                break;
+            case BlockType.UpgradeNode:
+                baseDuration = upgradeNodeMineTime;
+                break;
             case BlockType.Trophy:
-                return trophyMineTime;
-            case BlockType.Bedrock:
-            case BlockType.Air:
+                baseDuration = trophyMineTime;
+                break;
             default:
-                return -1f;
+                baseDuration = 1.2f;
+                break;
         }
+
+        if (UpgradeManager.Instance != null)
+        {
+            return UpgradeManager.Instance.GetAdjustedMiningDuration(baseDuration);
+        }
+
+        return baseDuration;
+    }
+
+    private ChunkUpgradeNode FindMatchingUpgradeNode(ChunkController chunk, Vector3Int coords)
+    {
+        ChunkUpgradeNode[] allNodes = FindObjectsByType<ChunkUpgradeNode>(FindObjectsSortMode.None);
+        for (int i = 0; i < allNodes.Length; i++)
+        {
+            if (allNodes[i] != null && allNodes[i].chunk == chunk && allNodes[i].coords == coords)
+            {
+                return allNodes[i];
+            }
+        }
+        return null;
     }
 
     private bool IsSolidTerrainHit(RaycastHit hit)
@@ -683,7 +712,20 @@ public class LimenMiner : MonoBehaviour
 
                         if (finalType == BlockType.LightOre && LightOreGameManager.Instance != null)
                         {
-                            LightOreGameManager.Instance.AddLightOre(1);
+                            int oreAmount = UpgradeManager.Instance != null ? UpgradeManager.Instance.LightOreYieldPerMine : 1;
+                            LightOreGameManager.Instance.AddLightOre(oreAmount);
+                        }
+                        else if (finalType == BlockType.UpgradeNode)
+                        {
+                            ChunkUpgradeNode node = FindMatchingUpgradeNode(target.chunk, target.coords);
+                            if (node != null)
+                            {
+                                node.CollectUpgrade();
+                            }
+                            else if (UpgradeManager.Instance != null)
+                            {
+                                UpgradeManager.Instance.GrantRandomUpgrade();
+                            }
                         }
                         else if (finalType == BlockType.Trophy)
                         {

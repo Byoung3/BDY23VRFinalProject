@@ -8,5 +8,6 @@ public enum BlockType : byte
     StoneyDirt = 3,
     Bedrock = 4,
     LightOre = 5,
-    Trophy = 6
+    Trophy = 6,
+    UpgradeNode = 7
 }

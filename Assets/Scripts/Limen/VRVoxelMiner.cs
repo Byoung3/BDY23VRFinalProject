@@ -122,6 +122,20 @@ public class VRVoxelMiner : MonoBehaviour
             }
         }
 
+        ChunkUpgradeNode upgradeNode = hit.collider.GetComponentInParent<ChunkUpgradeNode>();
+        if (upgradeNode != null && upgradeNode.chunk != null && upgradeNode.chunk.Data != null)
+        {
+            if (upgradeNode.chunk.Data.map[upgradeNode.coords.x, upgradeNode.coords.y, upgradeNode.coords.z] == BlockType.UpgradeNode)
+            {
+                hasValidTarget = true;
+                hoveredChunk = upgradeNode.chunk;
+                hoveredVoxelCoords = upgradeNode.coords;
+                hoveredVoxelWorldCenter = upgradeNode.worldCenter;
+                hoveredVoxelRotation = upgradeNode.chunk.transform.rotation;
+                return;
+            }
+        }
+
         ChunkController chunk = hit.collider.GetComponent<ChunkController>();
         if (chunk == null || chunk.Data == null)
         {
