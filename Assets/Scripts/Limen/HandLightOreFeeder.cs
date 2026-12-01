@@ -8,13 +8,18 @@ public class HandLightOreFeeder : MonoBehaviour
 
     [Header("Held Ore Setup")]
     public GameObject lightOreHandPrefab;
+    public Transform rightCursor;
     public Transform handHoldPoint;
     public Vector3 localOffset = Vector3.zero;
     public Vector3 localEulerAngles = Vector3.zero;
+    public Vector3 localScale = Vector3.one;
 
     private GameObject activeHeldOre;
 
     public bool IsHoldingOre => activeHeldOre != null;
+
+    private Transform AnchorTransform =>
+        rightCursor != null ? rightCursor : (handHoldPoint != null ? handHoldPoint : transform);
 
     void OnEnable()
     {
@@ -32,11 +37,16 @@ public class HandLightOreFeeder : MonoBehaviour
             return;
         }
 
+        if (activeHeldOre != null && LightOreGameManager.Instance != null && LightOreGameManager.Instance.LightOreCount <= 0)
+        {
+            ClearHeldOre();
+            return;
+        }
+
         if (aButtonAction.action != null && aButtonAction.action.WasPressedThisFrame())
         {
             if (IsHoldingOre)
             {
-                // Put ore back without consuming if not yet given to a limen
                 ClearHeldOre();
             }
             else
@@ -46,25 +56,50 @@ public class HandLightOreFeeder : MonoBehaviour
         }
     }
 
+    void LateUpdate()
+    {
+        if (activeHeldOre != null)
+        {
+            FollowAnchor();
+        }
+    }
+
+    public void SyncOreVisualWithInventory(int oreCount)
+    {
+        if (oreCount <= 0)
+        {
+            ClearHeldOre();
+            return;
+        }
+
+        if (activeHeldOre != null)
+        {
+            FollowAnchor();
+        }
+    }
+
+    private void FollowAnchor()
+    {
+        if (activeHeldOre == null) return;
+
+        Transform anchor = AnchorTransform;
+        activeHeldOre.SetActive(true);
+        activeHeldOre.transform.position = anchor.TransformPoint(localOffset);
+        activeHeldOre.transform.rotation = anchor.rotation * Quaternion.Euler(localEulerAngles);
+        activeHeldOre.transform.localScale = localScale;
+    }
+
     private void SpawnOreInHand()
     {
-        if (lightOreHandPrefab == null)
-        {
-            Debug.LogWarning("HandLightOreFeeder is missing lightOreHandPrefab.");
-            return;
-        }
+        if (lightOreHandPrefab == null || LightOreGameManager.Instance == null) return;
+        if (!LightOreGameManager.Instance.HasLightOre(1)) return;
+        if (activeHeldOre != null) return;
 
-        if (LightOreGameManager.Instance == null || !LightOreGameManager.Instance.HasLightOre(1))
-        {
-            return;
-        }
+        // Spawn outside hierarchy so RightCursor disabling never hides or deactivates the ore
+        activeHeldOre = Instantiate(lightOreHandPrefab);
+        activeHeldOre.transform.SetParent(null, true);
+        FollowAnchor();
 
-        Transform anchor = handHoldPoint != null ? handHoldPoint : transform;
-        activeHeldOre = Instantiate(lightOreHandPrefab, anchor);
-        activeHeldOre.transform.localPosition = localOffset;
-        activeHeldOre.transform.localRotation = Quaternion.Euler(localEulerAngles);
-
-        // Strip or disable any non-trigger physics colliders so the held ore never blocks or collides physically
         Collider[] allColliders = activeHeldOre.GetComponentsInChildren<Collider>(true);
         foreach (Collider c in allColliders)
         {

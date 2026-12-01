@@ -4,9 +4,10 @@ using UnityEngine;
 public class GhostEnemy : MonoBehaviour
 {
     [Header("Movement")]
-    public float floatSpeed = 1.4f;
+    public float minFloatSpeed = 0.9f;
+    public float maxFloatSpeed = 2.2f;
     public float turnSpeed = 180f;
-    public float bobAmplitude = 0.25f;
+    public float bobAmplitude = 0.15f;
     public float bobFrequency = 2.2f;
 
     [Header("Limen Attack")]
@@ -20,6 +21,7 @@ public class GhostEnemy : MonoBehaviour
     public float squeezeJitter = 0.015f;
 
     public bool IsGrabbed { get; private set; }
+    public float CurrentFloatSpeed { get; private set; }
 
     private Vector3 initialScale;
     private float squeezeTimer = 0f;
@@ -29,14 +31,15 @@ public class GhostEnemy : MonoBehaviour
     void Awake()
     {
         Collider col = GetComponent<Collider>();
-        if (col != null && !(col is CharacterController))
-        {
-            col.isTrigger = true;
-        }
+        col.isTrigger = true;
 
         Rigidbody rb = GetComponent<Rigidbody>();
         rb.isKinematic = true;
         rb.useGravity = false;
+
+        float minSpeed = Mathf.Min(minFloatSpeed, maxFloatSpeed);
+        float maxSpeed = Mathf.Max(minFloatSpeed, maxFloatSpeed);
+        CurrentFloatSpeed = Random.Range(minSpeed, maxSpeed);
 
         initialScale = transform.localScale;
         bobPhase = Random.Range(0f, Mathf.PI * 2f);
@@ -84,16 +87,11 @@ public class GhostEnemy : MonoBehaviour
         Vector3 toTarget = targetPos - transform.position;
         float distance = toTarget.magnitude;
 
-        float prevPhase = bobPhase;
-        bobPhase += Time.deltaTime * bobFrequency;
-        float bobDeltaY = (Mathf.Sin(bobPhase) - Mathf.Sin(prevPhase)) * bobAmplitude;
-
-        Vector3 moveStep = Vector3.up * bobDeltaY;
-
         if (distance > 0.001f)
         {
             Vector3 moveDir = toTarget / distance;
-            moveStep += moveDir * (floatSpeed * Time.deltaTime);
+            float bobOffset = Mathf.Sin((Time.time * bobFrequency) + bobPhase) * bobAmplitude * Time.deltaTime;
+            transform.position += (moveDir * CurrentFloatSpeed * Time.deltaTime) + (Vector3.up * bobOffset);
 
             Vector3 flatDir = new Vector3(moveDir.x, 0f, moveDir.z);
             if (flatDir.sqrMagnitude > 0.001f)
@@ -102,9 +100,6 @@ public class GhostEnemy : MonoBehaviour
                 transform.rotation = Quaternion.RotateTowards(transform.rotation, desiredRot, turnSpeed * Time.deltaTime);
             }
         }
-
-        // Direct transform translation passes cleanly through voxel chunk meshes
-        transform.position += moveStep;
     }
 
     public bool TryGrab(Transform handAnchor)

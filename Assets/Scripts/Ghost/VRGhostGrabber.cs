@@ -1,21 +1,50 @@
-using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.XR;
 
 public class VRGhostGrabber : MonoBehaviour
 {
+    public enum FallbackXRButton
+    {
+        SecondaryButton,
+        PrimaryButton
+    }
+
+    [Header("Input Action (Assign in Inspector)")]
+    public InputActionReference grabButtonAction;
+
+    [Header("Fallback XR Button (Used if Action is unassigned)")]
+    public FallbackXRButton fallbackButton = FallbackXRButton.SecondaryButton;
+    public XRNode fallbackHand = XRNode.RightHand;
+    public bool allowEditorKeyboardFallback = true;
+
     [Header("Grab Settings")]
     public Transform holdAnchor;
     public float grabRadius = 2.5f;
     public LayerMask ghostLayerMask = ~0;
 
     private GhostEnemy heldGhost;
-    private bool prevLeftSecondary = false;
-    private bool prevRightSecondary = false;
+    private bool prevFallbackPressed = false;
+
+    void OnEnable()
+    {
+        if (grabButtonAction != null && grabButtonAction.action != null)
+        {
+            grabButtonAction.action.Enable();
+        }
+    }
+
+    void OnDisable()
+    {
+        if (grabButtonAction != null && grabButtonAction.action != null)
+        {
+            grabButtonAction.action.Disable();
+        }
+    }
 
     void Update()
     {
-        bool pressed = WasSecondaryButtonJustPressed() || Input.GetKeyDown(KeyCode.B) || Input.GetKeyDown(KeyCode.Y);
+        bool pressed = WasGrabButtonJustPressed();
 
         if (pressed)
         {
@@ -47,28 +76,34 @@ public class VRGhostGrabber : MonoBehaviour
         }
     }
 
-    private bool WasSecondaryButtonJustPressed()
+    private bool WasGrabButtonJustPressed()
     {
-        bool leftNow = ReadHandSecondary(XRNode.LeftHand);
-        bool rightNow = ReadHandSecondary(XRNode.RightHand);
+        if (grabButtonAction != null && grabButtonAction.action != null)
+        {
+            return grabButtonAction.action.WasPressedThisFrame();
+        }
 
-        bool justPressed = (leftNow && !prevLeftSecondary) || (rightNow && !prevRightSecondary);
+        bool nowPressed = ReadFallbackXRButton();
+        if (allowEditorKeyboardFallback && Keyboard.current != null)
+        {
+            nowPressed = nowPressed || Keyboard.current.bKey.isPressed || Keyboard.current.yKey.isPressed;
+        }
 
-        prevLeftSecondary = leftNow;
-        prevRightSecondary = rightNow;
+        bool justPressed = nowPressed && !prevFallbackPressed;
+        prevFallbackPressed = nowPressed;
         return justPressed;
     }
 
-    private bool ReadHandSecondary(XRNode node)
+    private bool ReadFallbackXRButton()
     {
-        InputDevice device = InputDevices.GetDeviceAtXRNode(node);
+        UnityEngine.XR.InputDevice device = InputDevices.GetDeviceAtXRNode(fallbackHand);
         if (!device.isValid) return false;
 
-        if (device.TryGetFeatureValue(CommonUsages.secondaryButton, out bool isPressed))
-        {
-            return isPressed;
-        }
-        return false;
+        InputFeatureUsage<bool> usage = fallbackButton == FallbackXRButton.PrimaryButton
+            ? UnityEngine.XR.CommonUsages.primaryButton
+            : UnityEngine.XR.CommonUsages.secondaryButton;
+
+        return device.TryGetFeatureValue(usage, out bool isPressed) && isPressed;
     }
 
     private void TryGrabNearestGhost()

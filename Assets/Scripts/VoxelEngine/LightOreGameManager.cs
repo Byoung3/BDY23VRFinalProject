@@ -11,6 +11,7 @@ public class LightOreGameManager : MonoBehaviour
     [Header("Light Ore Inventory")]
     public int startingLightOre = 0;
     public TMP_Text lightOreText;
+    public HandLightOreFeeder handOreFeeder;
 
     [Header("Game Over & Ending Scene")]
     public GameObject gameOverPanel;
@@ -51,7 +52,13 @@ public class LightOreGameManager : MonoBehaviour
             winPanel.SetActive(false);
         }
 
+        if (handOreFeeder == null)
+        {
+            handOreFeeder = FindFirstObjectByType<HandLightOreFeeder>();
+        }
+
         UpdateUI();
+        SyncHandOreVisual();
     }
 
     public void RegisterLimen(LimenMiner limen)
@@ -77,6 +84,7 @@ public class LightOreGameManager : MonoBehaviour
         if (amount <= 0) return;
         LightOreCount += amount;
         UpdateUI();
+        SyncHandOreVisual();
     }
 
     public bool HasLightOre(int amount = 1)
@@ -89,7 +97,21 @@ public class LightOreGameManager : MonoBehaviour
         if (LightOreCount < amount) return false;
         LightOreCount -= amount;
         UpdateUI();
+        SyncHandOreVisual();
         return true;
+    }
+
+    private void SyncHandOreVisual()
+    {
+        if (handOreFeeder == null)
+        {
+            handOreFeeder = FindFirstObjectByType<HandLightOreFeeder>();
+        }
+
+        if (handOreFeeder != null)
+        {
+            handOreFeeder.SyncOreVisualWithInventory(LightOreCount);
+        }
     }
 
     public void TriggerWin()
@@ -155,6 +177,7 @@ public class LightOreGameManager : MonoBehaviour
             lightOreText.text = $"Light Ore: {LightOreCount}";
         }
     }
+
     public LimenMiner GetClosestLivingLimen(Vector3 fromPosition)
     {
         LimenMiner closest = null;

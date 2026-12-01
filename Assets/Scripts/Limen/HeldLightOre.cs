@@ -20,6 +20,7 @@ public class HeldLightOre : MonoBehaviour
     public void Initialize(HandLightOreFeeder feeder)
     {
         ownerFeeder = feeder;
+        consumed = false;
     }
 
     void OnTriggerEnter(Collider other)

@@ -6,18 +6,26 @@ using UnityEngine;
 public class LimenMiner : MonoBehaviour
 {
     private static readonly List<LimenMiner> activeLimens = new List<LimenMiner>();
+    private static PhysicsMaterial zeroFrictionMaterial;
 
     [Header("Movement & Rotation")]
     public float walkSpeed = 3.6f;
     public float climbSpeed = 3.4f;
     public float stepHopForce = 4.2f;
+    public float cornerLipLiftVelocity = 1.1f;
     public float turnSpeed = 720f;
     public float standOffDistance = 1.55f;
     public float aboveBlockReachBonus = 1.1f;
     public float pollInterval = 0.15f;
     public float maxChaseTime = 12f;
+    [Tooltip("How fast horizontal velocity blends toward target velocity to prevent corner snap/jitter.")]
+    public float velocityAccel = 24f;
+    [Tooltip("Seconds to hold a chosen corner-steering direction before re-evaluating.")]
+    public float cornerLockDuration = 0.25f;
+    [Tooltip("Seconds to stay committed to climbing once a climbable wall is engaged.")]
+    public float climbCommitDuration = 0.35f;
 
-    [Header("Wall, Climb & Ground Checks")]
+    [Header("Wall, Corner, Climb & Ground Checks")]
     public float wallCheckDistance = 0.65f;
     public float groundCheckDistance = 0.65f;
     public float hopCooldown = 0.45f;
@@ -65,11 +73,18 @@ public class LimenMiner : MonoBehaviour
     private bool hasActiveTarget = false;
     private VoxelSelectionQueue.SelectedVoxel activeTarget;
 
+    private Vector3 lockedDetourDir = Vector3.zero;
+    private float detourLockTimer = 0f;
+    private int preferredTurnSign = 1;
+    private float climbCommitTimer = 0f;
+
     void Awake()
     {
         rb = GetComponent<Rigidbody>();
         col = GetComponent<Collider>();
         col.isTrigger = false;
+
+        ApplyZeroFrictionMaterial();
 
         rb.useGravity = true;
         rb.isKinematic = false;
@@ -102,6 +117,23 @@ public class LimenMiner : MonoBehaviour
 
         currentLightLife = maxLightLife;
         UpdateLightVisuals();
+    }
+
+    private void ApplyZeroFrictionMaterial()
+    {
+        if (col == null) return;
+
+        if (zeroFrictionMaterial == null)
+        {
+            zeroFrictionMaterial = new PhysicsMaterial("LimenZeroFriction");
+            zeroFrictionMaterial.dynamicFriction = 0f;
+            zeroFrictionMaterial.staticFriction = 0f;
+            zeroFrictionMaterial.bounciness = 0f;
+            zeroFrictionMaterial.frictionCombine = PhysicsMaterialCombine.Minimum;
+            zeroFrictionMaterial.bounceCombine = PhysicsMaterialCombine.Minimum;
+        }
+
+        col.material = zeroFrictionMaterial;
     }
 
     void OnEnable()
@@ -214,6 +246,8 @@ public class LimenMiner : MonoBehaviour
         isBusy = true;
         StopAllCoroutines();
         SetMiningAnimation(false);
+        ResetDetourLock();
+        climbCommitTimer = 0f;
 
         if (rb != null)
         {
@@ -305,16 +339,35 @@ public class LimenMiner : MonoBehaviour
     private bool IsBlockedAhead(Vector3 horizontalDir, float checkDist)
     {
         if (horizontalDir.sqrMagnitude < 0.0001f) return false;
-        Vector3 origin = col != null ? col.bounds.center : (transform.position + Vector3.up * 0.4f);
-        float radius = col != null ? Mathf.Max(0.15f, Mathf.Min(col.bounds.extents.x, col.bounds.extents.z) * 0.75f) : 0.22f;
-        RaycastHit[] hits = Physics.SphereCastAll(origin, radius, horizontalDir.normalized, checkDist, solidCollisionMask, QueryTriggerInteraction.Ignore);
-        foreach (RaycastHit hit in hits)
+
+        Vector3 dir = horizontalDir.normalized;
+        float radius = col != null ? Mathf.Max(0.16f, Mathf.Min(col.bounds.extents.x, col.bounds.extents.z) * 0.7f) : 0.22f;
+
+        float centerX = col != null ? col.bounds.center.x : transform.position.x;
+        float centerZ = col != null ? col.bounds.center.z : transform.position.z;
+        float lowY = col != null ? col.bounds.min.y + Mathf.Max(0.24f, col.bounds.size.y * 0.28f) : transform.position.y + 0.28f;
+        float midY = col != null ? col.bounds.center.y : transform.position.y + 0.5f;
+        float highY = col != null ? col.bounds.max.y - Mathf.Max(0.16f, col.bounds.size.y * 0.16f) : transform.position.y + 0.8f;
+
+        Vector3[] origins =
         {
-            if (IsSolidTerrainHit(hit))
+            new Vector3(centerX, lowY, centerZ),
+            new Vector3(centerX, midY, centerZ),
+            new Vector3(centerX, highY, centerZ)
+        };
+
+        foreach (Vector3 origin in origins)
+        {
+            RaycastHit[] hits = Physics.SphereCastAll(origin, radius, dir, checkDist, solidCollisionMask, QueryTriggerInteraction.Ignore);
+            foreach (RaycastHit hit in hits)
             {
-                return true;
+                if (IsSolidTerrainHit(hit))
+                {
+                    return true;
+                }
             }
         }
+
         return false;
     }
 
@@ -348,41 +401,110 @@ public class LimenMiner : MonoBehaviour
         return horizontalDist <= standOffDistance + 0.5f && Mathf.Abs(verticalDiff) <= 2.6f;
     }
 
-    private Vector3 ChooseWalkDirection(Vector3 targetWorldPos)
+    private void ResetDetourLock()
+    {
+        lockedDetourDir = Vector3.zero;
+        detourLockTimer = 0f;
+    }
+
+    private Vector3 ChooseWalkDirection(Vector3 targetWorldPos, float deltaTime)
     {
         Vector3 toTargetFlat = targetWorldPos - transform.position;
         toTargetFlat.y = 0f;
-        if (toTargetFlat.sqrMagnitude < 0.0001f) return Vector3.zero;
+        if (toTargetFlat.sqrMagnitude < 0.0001f)
+        {
+            ResetDetourLock();
+            return Vector3.zero;
+        }
 
         Vector3 desiredDir = toTargetFlat.normalized;
-        if (!IsBlockedAhead(desiredDir, wallCheckDistance))
+
+        if (detourLockTimer <= 0f && !IsBlockedAhead(desiredDir, wallCheckDistance))
         {
+            lockedDetourDir = Vector3.zero;
             return desiredDir;
         }
 
-        float[] testAngles = { 45f, -45f, 90f, -90f };
-        foreach (float angle in testAngles)
+        if (detourLockTimer > 0f)
         {
-            Vector3 candidate = Quaternion.AngleAxis(angle, Vector3.up) * desiredDir;
-            candidate.y = 0f;
-            candidate.Normalize();
-
-            if (!IsBlockedAhead(candidate, wallCheckDistance))
+            detourLockTimer -= deltaTime;
+            if (lockedDetourDir.sqrMagnitude > 0.001f && !IsBlockedAhead(lockedDetourDir, wallCheckDistance * 0.9f))
             {
-                return candidate;
+                return lockedDetourDir;
+            }
+            detourLockTimer = 0f;
+        }
+
+        if (!IsBlockedAhead(desiredDir, wallCheckDistance))
+        {
+            lockedDetourDir = Vector3.zero;
+            return desiredDir;
+        }
+
+        float[] angleMagnitudes = { 20f, 40f, 65f, 90f };
+        int firstSign = preferredTurnSign;
+        int secondSign = -preferredTurnSign;
+
+        foreach (float mag in angleMagnitudes)
+        {
+            Vector3 firstCandidate = (Quaternion.AngleAxis(mag * firstSign, Vector3.up) * desiredDir).normalized;
+            if (!IsBlockedAhead(firstCandidate, wallCheckDistance))
+            {
+                lockedDetourDir = firstCandidate;
+                detourLockTimer = cornerLockDuration;
+                return firstCandidate;
+            }
+
+            Vector3 secondCandidate = (Quaternion.AngleAxis(mag * secondSign, Vector3.up) * desiredDir).normalized;
+            if (!IsBlockedAhead(secondCandidate, wallCheckDistance))
+            {
+                preferredTurnSign = secondSign;
+                lockedDetourDir = secondCandidate;
+                detourLockTimer = cornerLockDuration;
+                return secondCandidate;
             }
         }
 
+        lockedDetourDir = Vector3.zero;
         return desiredDir;
     }
 
-    private void RotateToward(Vector3 targetWorldPos, float deltaTime)
+    private bool IsWallDirectlyAhead(Vector3 targetWorldPos, Vector3 moveDir, out Vector3 climbDir)
     {
-        Vector3 direction = targetWorldPos - transform.position;
-        direction.y = 0f;
-        if (direction.sqrMagnitude < 0.0001f) return;
+        Vector3 toTargetFlat = targetWorldPos - transform.position;
+        toTargetFlat.y = 0f;
+        Vector3 directDir = toTargetFlat.sqrMagnitude > 0.0001f ? toTargetFlat.normalized : moveDir;
 
-        Quaternion desiredRot = Quaternion.LookRotation(direction.normalized, Vector3.up);
+        if (moveDir.sqrMagnitude > 0.0001f && IsBlockedAhead(moveDir.normalized, wallCheckDistance))
+        {
+            climbDir = moveDir.normalized;
+            return true;
+        }
+
+        if (directDir.sqrMagnitude > 0.0001f && IsBlockedAhead(directDir, wallCheckDistance))
+        {
+            climbDir = directDir;
+            return true;
+        }
+
+        climbDir = directDir;
+        return false;
+    }
+
+    private void RotateToward(Vector3 facingWorldPos, Vector3 moveDir, float deltaTime)
+    {
+        Vector3 lookFlat = facingWorldPos - transform.position;
+        lookFlat.y = 0f;
+
+        if (moveDir.sqrMagnitude > 0.001f && detourLockTimer > 0f)
+        {
+            Vector3 blended = Vector3.Slerp(lookFlat.sqrMagnitude > 0.0001f ? lookFlat.normalized : moveDir, moveDir, 0.35f);
+            lookFlat = blended;
+        }
+
+        if (lookFlat.sqrMagnitude < 0.0001f) return;
+
+        Quaternion desiredRot = Quaternion.LookRotation(lookFlat.normalized, Vector3.up);
         transform.rotation = Quaternion.RotateTowards(transform.rotation, desiredRot, turnSpeed * deltaTime);
     }
 
@@ -399,6 +521,8 @@ public class LimenMiner : MonoBehaviour
         isBusy = true;
         hasActiveTarget = true;
         activeTarget = target;
+        ResetDetourLock();
+        climbCommitTimer = 0f;
         SetMiningAnimation(false);
 
         float startY = transform.position.y;
@@ -428,34 +552,39 @@ public class LimenMiner : MonoBehaviour
                 break;
             }
 
-            Vector3 moveDir = ChooseWalkDirection(target.worldCenter);
-            RotateToward(target.worldCenter, Time.fixedDeltaTime);
+            Vector3 moveDir = ChooseWalkDirection(target.worldCenter, Time.fixedDeltaTime);
+            bool wallAhead = IsWallDirectlyAhead(target.worldCenter, moveDir, out Vector3 climbDir);
 
-            bool blocked = IsBlockedAhead(moveDir, wallCheckDistance);
-            bool canClimbHigher = (transform.position.y - startY) < maxClimbHeightAboveStart
-                                  && target.worldCenter.y >= transform.position.y - 1.0f
-                                  && CanClimbUpward();
+            Vector3 effectiveDir = (isClimbing || wallAhead) ? climbDir : moveDir;
+            RotateToward(target.worldCenter, effectiveDir, Time.fixedDeltaTime);
 
-            if (blocked && canClimbHigher)
+            bool withinClimbRange = (transform.position.y - startY) < maxClimbHeightAboveStart
+                                    && target.worldCenter.y >= transform.position.y - 2.5f;
+
+            if (wallAhead && withinClimbRange && CanClimbUpward())
+            {
+                climbCommitTimer = climbCommitDuration;
+            }
+            else if (climbCommitTimer > 0f)
+            {
+                climbCommitTimer -= Time.fixedDeltaTime;
+            }
+
+            bool shouldClimb = climbCommitTimer > 0f
+                               && (transform.position.y - startY) < maxClimbHeightAboveStart
+                               && CanClimbUpward();
+
+            Vector3 currentVel = rb.linearVelocity;
+            Vector3 targetHorizVel;
+            float targetVertVel = currentVel.y;
+
+            if (shouldClimb)
             {
                 isClimbing = true;
                 rb.useGravity = false;
-                rb.linearVelocity = new Vector3(moveDir.x * walkSpeed * 0.4f, climbSpeed, moveDir.z * walkSpeed * 0.4f);
-            }
-            else if (blocked)
-            {
-                isClimbing = false;
-                rb.useGravity = true;
-
-                if (IsGrounded() && hopTimer <= 0f && CanClimbUpward())
-                {
-                    rb.linearVelocity = new Vector3(moveDir.x * walkSpeed * 0.85f, stepHopForce, moveDir.z * walkSpeed * 0.85f);
-                    hopTimer = hopCooldown;
-                }
-                else
-                {
-                    rb.linearVelocity = new Vector3(moveDir.x * walkSpeed * 0.7f, rb.linearVelocity.y, moveDir.z * walkSpeed * 0.7f);
-                }
+                ResetDetourLock();
+                targetHorizVel = new Vector3(climbDir.x * walkSpeed * 0.55f, 0f, climbDir.z * walkSpeed * 0.55f);
+                targetVertVel = climbSpeed;
             }
             else
             {
@@ -463,16 +592,40 @@ public class LimenMiner : MonoBehaviour
                 {
                     isClimbing = false;
                     rb.useGravity = true;
-                    rb.linearVelocity = new Vector3(moveDir.x * walkSpeed, Mathf.Max(0.5f, rb.linearVelocity.y), moveDir.z * walkSpeed);
+                    targetVertVel = Mathf.Max(1.0f, currentVel.y);
+                    targetHorizVel = new Vector3(climbDir.x * walkSpeed, 0f, climbDir.z * walkSpeed);
                 }
                 else
                 {
                     rb.useGravity = true;
-                    rb.linearVelocity = new Vector3(moveDir.x * walkSpeed, rb.linearVelocity.y, moveDir.z * walkSpeed);
+
+                    if (wallAhead)
+                    {
+                        if (IsGrounded() && hopTimer <= 0f && CanClimbUpward())
+                        {
+                            targetHorizVel = new Vector3(climbDir.x * walkSpeed * 0.9f, 0f, climbDir.z * walkSpeed * 0.9f);
+                            targetVertVel = stepHopForce;
+                            hopTimer = hopCooldown;
+                        }
+                        else
+                        {
+                            targetHorizVel = new Vector3(moveDir.x * walkSpeed * 0.85f, 0f, moveDir.z * walkSpeed * 0.85f);
+                        }
+                    }
+                    else
+                    {
+                        targetHorizVel = new Vector3(moveDir.x * walkSpeed, 0f, moveDir.z * walkSpeed);
+                    }
                 }
             }
+
+            Vector3 currentHorizVel = new Vector3(currentVel.x, 0f, currentVel.z);
+            Vector3 smoothedHorizVel = Vector3.MoveTowards(currentHorizVel, targetHorizVel, velocityAccel * Time.fixedDeltaTime);
+            rb.linearVelocity = new Vector3(smoothedHorizVel.x, targetVertVel, smoothedHorizVel.z);
         }
 
+        ResetDetourLock();
+        climbCommitTimer = 0f;
         rb.useGravity = true;
         rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
 
@@ -514,7 +667,7 @@ public class LimenMiner : MonoBehaviour
                         soundTimer = 0.35f;
                     }
 
-                    RotateToward(target.worldCenter, Time.deltaTime);
+                    RotateToward(target.worldCenter, Vector3.zero, Time.deltaTime);
                     elapsed += Time.deltaTime;
                     yield return null;
                 }
