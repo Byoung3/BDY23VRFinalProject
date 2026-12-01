@@ -322,78 +322,90 @@ public class WorldGenerator : MonoBehaviour
             return;
         }
 
-        int centerChunkX = worldSizeX / 2;
-        int centerChunkZ = worldSizeZ / 2;
+        int totalWorldWidth = worldSizeX * ChunkData.Width;
+        int totalWorldDepth = worldSizeZ * ChunkData.Depth;
 
-        // Auto-clamp so a 3x3 world excludes the center chunk (1,1), while 5x5+ worlds exclude the center 3x3+ chunks
-        int maxValidRadius = Mathf.Max(0, Mathf.Min(worldSizeX, worldSizeZ) / 2 - 1);
-        int safeExcludedRadius = Mathf.Clamp(excludedCenterChunkRadius, 0, maxValidRadius);
-
-        List<Vector2Int> outerChunks = new List<Vector2Int>();
-        for (int cx = 0; cx < worldSizeX; cx++)
-        {
-            for (int cz = 0; cz < worldSizeZ; cz++)
-            {
-                bool isCenterChunk = Mathf.Abs(cx - centerChunkX) <= safeExcludedRadius
-                                  && Mathf.Abs(cz - centerChunkZ) <= safeExcludedRadius;
-                if (!isCenterChunk)
-                {
-                    outerChunks.Add(new Vector2Int(cx, cz));
-                }
-            }
-        }
-
-        if (outerChunks.Count == 0)
-        {
-            outerChunks.Add(new Vector2Int(0, 0));
-        }
+        Vector3 centerLocal = new Vector3(totalWorldWidth * 0.5f, ChunkData.Height * 0.5f, totalWorldDepth * 0.5f);
+        float chunkSpan = Mathf.Min(ChunkData.Width, ChunkData.Depth);
+        float minDistance = 2f * chunkSpan; // At least 2 chunks away (64 units on 32x32 chunks)
+        float maxDistance = Mathf.Max(minDistance + chunkSpan, Mathf.Min(totalWorldWidth, totalWorldDepth) * 0.42f);
 
         ChunkController chosenChunk = null;
         Vector3Int chosenCoords = Vector3Int.zero;
-        bool foundSolidPocket = false;
+        bool foundValidSpot = false;
 
-        // Keep 1-block interior margin so all 6 pocket walls stay inside the same chunk and off bedrock
-        int minX = 1, maxX = ChunkData.Width - 2;
-        int minY = 2, maxY = ChunkData.Height - 3;
-        int minZ = 1, maxZ = ChunkData.Depth - 2;
-
-        // Try to find a fully enclosed solid spot so carving 1 voxel forms a natural 1x1x1 pocket
-        for (int attempt = 0; attempt < 250; attempt++)
+        for (int attempt = 0; attempt < 300; attempt++)
         {
-            Vector2Int chunkIdx = outerChunks[Random.Range(0, outerChunks.Count)];
-            ChunkController candidateChunk = chunks[chunkIdx.x, 0, chunkIdx.y];
+            // Bias toward minDistance so the trophy stays closer to the middle
+            float biasedT = Mathf.Pow(Random.value, 1.8f);
+            float dist = Mathf.Lerp(minDistance, maxDistance, biasedT);
+            float angle = Random.Range(0f, Mathf.PI * 2f);
+
+            int wx = Mathf.RoundToInt(centerLocal.x + Mathf.Cos(angle) * dist);
+            int wz = Mathf.RoundToInt(centerLocal.z + Mathf.Sin(angle) * dist);
+            int wy = Random.Range(3, ChunkData.Height - 4);
+
+            // Keep 1-block margin from world/chunk edges so 6-neighbor pocket checks stay in bounds
+            if (wx < 2 || wx >= totalWorldWidth - 2 || wz < 2 || wz >= totalWorldDepth - 2)
+                continue;
+
+            float flatDistFromCenter = Vector2.Distance(
+                new Vector2(wx + 0.5f, wz + 0.5f),
+                new Vector2(centerLocal.x, centerLocal.z)
+            );
+            if (flatDistFromCenter < minDistance)
+                continue;
+
+            int cX = wx / ChunkData.Width;
+            int cZ = wz / ChunkData.Depth;
+            int lX = wx % ChunkData.Width;
+            int lZ = wz % ChunkData.Depth;
+
+            // Keep inside chunk interior so all 6 neighbors stay in the same chunk
+            if (lX < 1 || lX >= ChunkData.Width - 1 || lZ < 1 || lZ >= ChunkData.Depth - 1)
+                continue;
+
+            ChunkController candidateChunk = chunks[cX, 0, cZ];
             if (candidateChunk == null || candidateChunk.Data == null) continue;
 
-            int x = Random.Range(minX, maxX + 1);
-            int y = Random.Range(minY, maxY + 1);
-            int z = Random.Range(minZ, maxZ + 1);
-
             BlockType[,,] map = candidateChunk.Data.map;
-            if (map[x, y, z] != BlockType.Air &&
-                map[x + 1, y, z] != BlockType.Air &&
-                map[x - 1, y, z] != BlockType.Air &&
-                map[x, y + 1, z] != BlockType.Air &&
-                map[x, y - 1, z] != BlockType.Air &&
-                map[x, y, z + 1] != BlockType.Air &&
-                map[x, y, z - 1] != BlockType.Air)
+            if (map[lX, wy, lZ] != BlockType.Air &&
+                map[lX + 1, wy, lZ] != BlockType.Air &&
+                map[lX - 1, wy, lZ] != BlockType.Air &&
+                map[lX, wy + 1, lZ] != BlockType.Air &&
+                map[lX, wy - 1, lZ] != BlockType.Air &&
+                map[lX, wy, lZ + 1] != BlockType.Air &&
+                map[lX, wy, lZ - 1] != BlockType.Air)
             {
                 chosenChunk = candidateChunk;
-                chosenCoords = new Vector3Int(x, y, z);
-                foundSolidPocket = true;
+                chosenCoords = new Vector3Int(lX, wy, lZ);
+                foundValidSpot = true;
                 break;
             }
         }
 
-        // Fallback: pick a random outer chunk position and seal any open sides with Stone to form a 1x1x1 pocket
-        if (!foundSolidPocket)
+        if (!foundValidSpot)
         {
-            Vector2Int chunkIdx = outerChunks[Random.Range(0, outerChunks.Count)];
-            chosenChunk = chunks[chunkIdx.x, 0, chunkIdx.y];
-            chosenCoords = new Vector3Int(
-                Random.Range(minX, maxX + 1),
-                Random.Range(minY, maxY + 1),
-                Random.Range(minZ, maxZ + 1)
+            float angle = Random.Range(0f, Mathf.PI * 2f);
+            int wx = Mathf.Clamp(
+                Mathf.RoundToInt(centerLocal.x + Mathf.Cos(angle) * minDistance),
+                2,
+                totalWorldWidth - 3
             );
+            int wz = Mathf.Clamp(
+                Mathf.RoundToInt(centerLocal.z + Mathf.Sin(angle) * minDistance),
+                2,
+                totalWorldDepth - 3
+            );
+            int wy = Mathf.Clamp(Mathf.RoundToInt(centerLocal.y), 3, ChunkData.Height - 4);
+
+            int cX = wx / ChunkData.Width;
+            int cZ = wz / ChunkData.Depth;
+            int lX = Mathf.Clamp(wx % ChunkData.Width, 1, ChunkData.Width - 2);
+            int lZ = Mathf.Clamp(wz % ChunkData.Depth, 1, ChunkData.Depth - 2);
+
+            chosenChunk = chunks[cX, 0, cZ];
+            chosenCoords = new Vector3Int(lX, wy, lZ);
 
             Vector3Int[] neighbors =
             {
@@ -421,6 +433,12 @@ public class WorldGenerator : MonoBehaviour
 
         GameObject trophyObj = Instantiate(trophyPrefab, trophyWorldCenter, chosenChunk.transform.rotation, chosenChunk.transform);
         trophyObj.name = "HiddenTrophy";
+        trophyObj.SetActive(true);
+
+        foreach (Renderer r in trophyObj.GetComponentsInChildren<Renderer>(true))
+        {
+            r.enabled = true;
+        }
 
         TrophyTarget target = trophyObj.GetComponent<TrophyTarget>();
         if (target == null)

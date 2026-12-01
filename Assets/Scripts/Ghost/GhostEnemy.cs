@@ -1,6 +1,6 @@
 using UnityEngine;
 
-[RequireComponent(typeof(Collider), typeof(Rigidbody))]
+[RequireComponent(typeof(Rigidbody))]
 public class GhostEnemy : MonoBehaviour
 {
     [Header("Movement")]
@@ -23,6 +23,8 @@ public class GhostEnemy : MonoBehaviour
     public bool IsGrabbed { get; private set; }
     public float CurrentFloatSpeed { get; private set; }
 
+    private VRGhostGrabber grabOwner;
+    private Transform grabAnchor;
     private Vector3 initialScale;
     private float squeezeTimer = 0f;
     private float bobPhase;
@@ -30,10 +32,24 @@ public class GhostEnemy : MonoBehaviour
 
     void Awake()
     {
+        CharacterController existingCc = GetComponent<CharacterController>();
+        if (existingCc != null)
+        {
+            Destroy(existingCc);
+        }
+
         Collider col = GetComponent<Collider>();
+        if (col == null || col is CharacterController)
+        {
+            col = gameObject.AddComponent<SphereCollider>();
+        }
         col.isTrigger = true;
 
         Rigidbody rb = GetComponent<Rigidbody>();
+        if (rb == null)
+        {
+            rb = gameObject.AddComponent<Rigidbody>();
+        }
         rb.isKinematic = true;
         rb.useGravity = false;
 
@@ -57,6 +73,12 @@ public class GhostEnemy : MonoBehaviour
 
         if (IsGrabbed)
         {
+            if (grabOwner == null || grabAnchor == null)
+            {
+                ForceRelease();
+                return;
+            }
+
             float progress = Mathf.Clamp01(squeezeTimer / squeezeDuration);
 
             // Pinches X and Z down to 0 while elongating Y until the ghost vanishes
@@ -69,7 +91,8 @@ public class GhostEnemy : MonoBehaviour
                 initialScale.z * xzMultiplier
             );
 
-            transform.localPosition = Random.insideUnitSphere * (squeezeJitter * progress);
+            Vector3 jitterOffset = Random.insideUnitSphere * (squeezeJitter * progress);
+            transform.position = grabAnchor.position + jitterOffset;
             return;
         }
 
@@ -102,20 +125,24 @@ public class GhostEnemy : MonoBehaviour
         }
     }
 
-    public bool TryGrab(Transform handAnchor)
+    public bool TryGrab(VRGhostGrabber owner, Transform handAnchor)
     {
-        if (consumed || IsGrabbed) return false;
+        if (consumed || IsGrabbed || grabOwner != null || owner == null || handAnchor == null)
+        {
+            return false;
+        }
 
         IsGrabbed = true;
+        grabOwner = owner;
+        grabAnchor = handAnchor;
         squeezeTimer = 0f;
-        transform.SetParent(handAnchor);
-        transform.localPosition = Vector3.zero;
+        transform.position = grabAnchor.position;
         return true;
     }
 
-    public void UpdateSqueeze(float deltaTime)
+    public void UpdateSqueeze(VRGhostGrabber owner, float deltaTime)
     {
-        if (!IsGrabbed || consumed) return;
+        if (!IsGrabbed || consumed || owner == null || owner != grabOwner) return;
 
         squeezeTimer += deltaTime;
         if (squeezeTimer >= squeezeDuration)
@@ -124,13 +151,18 @@ public class GhostEnemy : MonoBehaviour
         }
     }
 
-    public void Release()
+    public void Release(VRGhostGrabber owner)
     {
-        if (!IsGrabbed || consumed) return;
+        if (owner == null || owner != grabOwner) return;
+        ForceRelease();
+    }
 
+    private void ForceRelease()
+    {
         IsGrabbed = false;
+        grabOwner = null;
+        grabAnchor = null;
         squeezeTimer = 0f;
-        transform.SetParent(null);
         transform.localScale = initialScale;
     }
 
@@ -138,6 +170,8 @@ public class GhostEnemy : MonoBehaviour
     {
         if (consumed) return;
         consumed = true;
+        grabOwner = null;
+        grabAnchor = null;
         Destroy(gameObject);
     }
 
@@ -149,6 +183,8 @@ public class GhostEnemy : MonoBehaviour
         if (limen == null || limen.IsDead) return;
 
         consumed = true;
+        grabOwner = null;
+        grabAnchor = null;
         float drainAmount = Random.Range(minLightDrain, maxLightDrain);
         limen.DrainLight(drainAmount);
         Destroy(gameObject);
