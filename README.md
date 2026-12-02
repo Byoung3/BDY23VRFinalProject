@@ -4,7 +4,7 @@ How to Play:
  - Mine ore and feed it to limens to keep them healhy
  - Without ore they die
  - The more red and dim their lights are they are, the less healthy
- - Stop Ghosts rom touching limens. They hurt the limens by decreasing their light.
+ - Stop Ghosts from touching limens. They hurt the limens by decreasing their light.
  - Grab white fairies to increase max health on every limen
  - If all limens die, you lose!
  - If you mine the trophy, you win!
