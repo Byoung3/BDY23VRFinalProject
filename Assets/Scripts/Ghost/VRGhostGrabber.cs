@@ -149,7 +149,10 @@ public class VRGhostGrabber : MonoBehaviour
         );
 
         GhostEnemy closestGhost = null;
-        float closestDistSqr = float.MaxValue;
+        float closestGhostDistSqr = float.MaxValue;
+
+        GroundLightBoostPickup closestPickup = null;
+        float closestPickupDistSqr = float.MaxValue;
 
         for (int i = 0; i < hitCount; i++)
         {
@@ -157,13 +160,26 @@ public class VRGhostGrabber : MonoBehaviour
             if (hit == null) continue;
 
             GhostEnemy ghost = hit.GetComponentInParent<GhostEnemy>();
-            if (ghost == null || ghost.IsGrabbed) continue;
-
-            float distSqr = (ghost.transform.position - origin).sqrMagnitude;
-            if (distSqr < closestDistSqr)
+            if (ghost != null && !ghost.IsGrabbed)
             {
-                closestDistSqr = distSqr;
-                closestGhost = ghost;
+                float distSqr = (ghost.transform.position - origin).sqrMagnitude;
+                if (distSqr < closestGhostDistSqr)
+                {
+                    closestGhostDistSqr = distSqr;
+                    closestGhost = ghost;
+                }
+                continue;
+            }
+
+            GroundLightBoostPickup pickup = hit.GetComponentInParent<GroundLightBoostPickup>();
+            if (pickup != null)
+            {
+                float distSqr = (pickup.transform.position - origin).sqrMagnitude;
+                if (distSqr < closestPickupDistSqr)
+                {
+                    closestPickupDistSqr = distSqr;
+                    closestPickup = pickup;
+                }
             }
         }
 
@@ -174,10 +190,21 @@ public class VRGhostGrabber : MonoBehaviour
             {
                 Debug.Log($"[VRGhostGrabber] '{name}' grabbed '{grabbedGhost.name}'.", grabbedGhost);
             }
+            return;
         }
-        else if (logDebug)
+
+        if (closestPickup != null && closestPickup.TryGrab())
         {
-            Debug.LogWarning($"[VRGhostGrabber] '{name}' found no available ghost within {grabRadius}m on mask {ghostLayer.value} (hits={hitCount}) at {origin}.", this);
+            if (logDebug)
+            {
+                Debug.Log($"[VRGhostGrabber] '{name}' grabbed ground boost '{closestPickup.name}'.", closestPickup);
+            }
+            return;
+        }
+
+        if (logDebug)
+        {
+            Debug.LogWarning($"[VRGhostGrabber] '{name}' found no available ghost or boost within {grabRadius}m on mask {ghostLayer.value} (hits={hitCount}) at {origin}.", this);
         }
     }
 }

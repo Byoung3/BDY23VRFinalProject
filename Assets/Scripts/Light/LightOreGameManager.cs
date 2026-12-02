@@ -197,4 +197,16 @@ public class LightOreGameManager : MonoBehaviour
 
         return closest;
     }
+    public void BoostAllLivingLimensLight(float amount = 30f)
+    {
+        if (amount <= 0f) return;
+
+        foreach (LimenMiner limen in livingLimens)
+        {
+            if (limen != null && !limen.IsDead)
+            {
+                limen.BoostMaxAndCurrentLight(amount);
+            }
+        }
+    }
 }

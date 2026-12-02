@@ -777,4 +777,13 @@ public class LimenMiner : MonoBehaviour
             Die();
         }
     }
+
+    public void BoostMaxAndCurrentLight(float amount = 30f)
+    {
+        if (IsDead || amount <= 0f) return;
+
+        maxLightLife += amount;
+        currentLightLife = Mathf.Clamp(currentLightLife + amount, 0f, maxLightLife);
+        UpdateLightVisuals();
+    }
 }

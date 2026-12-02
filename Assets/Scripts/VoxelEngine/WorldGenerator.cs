@@ -672,4 +672,61 @@ public class WorldGenerator : MonoBehaviour
             }
         }
     }
+    public bool IsSolidGroundVoxel(int wx, int wy, int wz)
+    {
+        if (chunks == null) return false;
+
+        int totalWorldWidth = worldSizeX * ChunkData.Width;
+        int totalWorldDepth = worldSizeZ * ChunkData.Depth;
+
+        if (wx < 1 || wx >= totalWorldWidth - 1 || wz < 1 || wz >= totalWorldDepth - 1)
+            return false;
+
+        if (wy < 1 || wy >= ChunkData.Height - 2)
+            return false;
+
+        int cX = wx / ChunkData.Width;
+        int cZ = wz / ChunkData.Depth;
+        int lX = wx % ChunkData.Width;
+        int lZ = wz % ChunkData.Depth;
+
+        ChunkController chunk = chunks[cX, 0, cZ];
+        if (chunk == null || chunk.Data == null) return false;
+
+        BlockType block = chunk.Data.map[lX, wy, lZ];
+        return block != BlockType.Air && block != BlockType.Trophy && block != BlockType.UpgradeNode;
+    }
+
+    public bool TryGetRandomGroundWorldPosition(int maxAttempts, out Vector3 worldPos)
+    {
+        worldPos = Vector3.zero;
+        if (chunks == null) return false;
+
+        int totalWorldWidth = worldSizeX * ChunkData.Width;
+        int totalWorldDepth = worldSizeZ * ChunkData.Depth;
+
+        for (int i = 0; i < Mathf.Max(1, maxAttempts); i++)
+        {
+            int wx = Random.Range(1, totalWorldWidth - 1);
+            int wz = Random.Range(1, totalWorldDepth - 1);
+            int wy = Random.Range(2, ChunkData.Height - 3);
+
+            if (IsSolidGroundVoxel(wx, wy, wz))
+            {
+                int cX = wx / ChunkData.Width;
+                int cZ = wz / ChunkData.Depth;
+                int lX = wx % ChunkData.Width;
+                int lZ = wz % ChunkData.Depth;
+
+                ChunkController chunk = chunks[cX, 0, cZ];
+                Vector3 localCenter = new Vector3(wx + 0.5f, wy + 0.5f, wz + 0.5f);
+                worldPos = chunk != null
+                    ? chunk.transform.parent.TransformPoint(localCenter)
+                    : transform.TransformPoint(localCenter);
+                return true;
+            }
+        }
+
+        return false;
+    }
 }
