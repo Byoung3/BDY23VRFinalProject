@@ -771,11 +771,6 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1076213673}
   m_CullTransparentMesh: 1
---- !u!4 &1298080916 stripped
-Transform:
-  m_CorrespondingSourceObject: {fileID: 827866032729271283, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
-  m_PrefabInstance: {fileID: 1484658506}
-  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1383344691
 GameObject:
   m_ObjectHideFlags: 0
@@ -1284,42 +1279,31 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: db9446a6dc5ed1d4d8bd4d599c090247, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::VRGhostGrabber
-  rightController: {fileID: 1484658521}
-  rightCursor: {fileID: 1298080916}
-  grabPoint: {fileID: 0}
-  controllerZOffset: 0.1
-  grabRadius: 5
-  ghostLayer:
-    serializedVersion: 2
-    m_Bits: 1024
-  maxOverlapHits: 16
-  bButtonAction:
-    m_UseReference: 0
-    m_Action:
-      m_Name: B Button
-      m_Type: 0
-      m_ExpectedControlType: 
-      m_Id: cae6227d-f5d4-4c02-a068-a8a3b8dfab1f
-      m_Processors: 
-      m_Interactions: 
-      m_SingletonActionBindings: []
-      m_Flags: 0
-      m_Priority: 0
-    m_Reference: {fileID: 0}
-  yButtonAction:
+  grabAction:
     m_UseReference: 1
     m_Action:
-      m_Name: Y Button
+      m_Name: Grab
       m_Type: 0
       m_ExpectedControlType: 
-      m_Id: 8a7e6ae9-020c-47ba-8fac-ee42926437bd
+      m_Id: 09076b5d-39a8-4199-bc15-327e77279ad3
       m_Processors: 
       m_Interactions: 
       m_SingletonActionBindings: []
       m_Flags: 0
       m_Priority: 0
     m_Reference: {fileID: 7936498946739768057, guid: c348712bda248c246b8c49b3db54643f, type: 3}
-  logDebug: 1
+  maxGrabRange: 12
+  holdDistance: 1.6
+  holdFollowSpeed: 18
+  grabLayerMask:
+    serializedVersion: 2
+    m_Bits: 1024
+  grabRayLine: {fileID: 1484658520}
+  canGrabColor: {r: 0, g: 1, b: 1, a: 1}
+  holdingColor: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
+  idleColor: {r: 1, g: 1, b: 1, a: 0.25}
+  holdBanishDuration: 0.85
+  upwardStretchMultiplier: 2.4
 --- !u!120 &1484658520
 LineRenderer:
   serializedVersion: 3
@@ -1430,11 +1414,6 @@ LineRenderer:
   m_UseWorldSpace: 1
   m_Loop: 0
   m_ApplyActiveColorSpace: 1
---- !u!4 &1484658521 stripped
-Transform:
-  m_CorrespondingSourceObject: {fileID: 202364688, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
-  m_PrefabInstance: {fileID: 1484658506}
-  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1540828475 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 3533369827395663398, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
@@ -1569,42 +1548,31 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: db9446a6dc5ed1d4d8bd4d599c090247, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::VRGhostGrabber
-  rightController: {fileID: 1705927479}
-  rightCursor: {fileID: 399232392}
-  grabPoint: {fileID: 0}
-  controllerZOffset: 0.1
-  grabRadius: 5
-  ghostLayer:
-    serializedVersion: 2
-    m_Bits: 1024
-  maxOverlapHits: 16
-  bButtonAction:
+  grabAction:
     m_UseReference: 1
     m_Action:
-      m_Name: B Button
+      m_Name: Grab
       m_Type: 0
       m_ExpectedControlType: 
-      m_Id: 414f3f92-1786-4cf0-8c91-24902aa53d51
+      m_Id: 73fe8083-d88d-4f24-954a-1d6b4e9d0020
       m_Processors: 
       m_Interactions: 
       m_SingletonActionBindings: []
       m_Flags: 0
       m_Priority: 0
     m_Reference: {fileID: 409510050575452619, guid: c348712bda248c246b8c49b3db54643f, type: 3}
-  yButtonAction:
-    m_UseReference: 0
-    m_Action:
-      m_Name: Y Button
-      m_Type: 0
-      m_ExpectedControlType: 
-      m_Id: 66ae4d60-453c-4d04-b917-ce37cf7ec619
-      m_Processors: 
-      m_Interactions: 
-      m_SingletonActionBindings: []
-      m_Flags: 0
-      m_Priority: 0
-    m_Reference: {fileID: 0}
-  logDebug: 1
+  maxGrabRange: 20
+  holdDistance: 1.6
+  holdFollowSpeed: 18
+  grabLayerMask:
+    serializedVersion: 2
+    m_Bits: 1024
+  grabRayLine: {fileID: 1705927478}
+  canGrabColor: {r: 0.048089504, g: 1, b: 0, a: 1}
+  holdingColor: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
+  idleColor: {r: 1, g: 1, b: 1, a: 0.25}
+  holdBanishDuration: 0.85
+  upwardStretchMultiplier: 2.4
 --- !u!120 &1705927478
 LineRenderer:
   serializedVersion: 3
@@ -1702,7 +1670,7 @@ LineRenderer:
       atime6: 0
       atime7: 0
       m_Mode: 0
-      m_ColorSpace: -1
+      m_ColorSpace: 0
       m_NumColorKeys: 2
       m_NumAlphaKeys: 2
     numCornerVertices: 0

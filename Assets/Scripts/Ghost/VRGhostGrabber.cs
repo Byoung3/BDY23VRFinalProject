@@ -3,208 +3,211 @@ using UnityEngine.InputSystem;
 
 public class VRGhostGrabber : MonoBehaviour
 {
-    [Header("Transforms & Offset")]
-    [Tooltip("Controller transform used for the Z-axis offset when cursor is inactive.")]
-    public Transform rightController;
-    [Tooltip("Optional cursor transform (may disable itself when Play mode starts).")]
-    public Transform rightCursor;
-    [Tooltip("Optional persistent anchor transform updated each frame. If null, one is created at runtime.")]
-    public Transform grabPoint;
-    [Tooltip("Z-axis offset in local space from the controller/anchor.")]
-    public float controllerZOffset = 0.03f;
+    [Header("Input & Raycast Settings")]
+    [Tooltip("Bind to B (Right Controller) or Y (Left Controller) secondary button.")]
+    public InputActionProperty grabAction;
+    public float maxGrabRange = 15f;
+    public float holdDistance = 1.6f;
+    public float holdFollowSpeed = 18f;
+    public LayerMask grabLayerMask = ~0;
 
-    [Header("Detection")]
-    public float grabRadius = 0.6f;
-    public LayerMask ghostLayer;
-    public int maxOverlapHits = 16;
+    [Header("Optional Raycast Visual")]
+    public LineRenderer grabRayLine;
+    public Color canGrabColor = Color.cyan;
+    public Color holdingColor = Color.yellow;
+    public Color idleColor = new Color(1f, 1f, 1f, 0.25f);
 
-    [Header("B & Y Button Inputs")]
-    public InputActionProperty bButtonAction;
-    public InputActionProperty yButtonAction;
+    [Header("Ghost Banish Stretch & Shrink")]
+    public float holdBanishDuration = 0.85f;
+    [Tooltip("How tall the ghost stretches vertically (Y) before vanishing.")]
+    public float upwardStretchMultiplier = 2.4f;
 
-    [Header("Debug")]
-    public bool logDebug = true;
+    private GhostEnemy heldGhost;
+    private Vector3 heldGhostInitialScale = Vector3.one;
+    private float holdTimer = 0f;
+    private bool wasGhostKinematic = false;
+    private bool wasGhostGravity = true;
 
-    private Collider[] overlapBuffer;
-    private GhostEnemy grabbedGhost;
-    private bool ownsRuntimeGrabPoint;
-
-    void Awake()
-    {
-        overlapBuffer = new Collider[Mathf.Max(1, maxOverlapHits)];
-
-        if (grabPoint == null)
-        {
-            GameObject anchorObj = new GameObject("RuntimeGhostGrabPoint");
-            anchorObj.transform.SetParent(transform, false);
-            grabPoint = anchorObj.transform;
-            ownsRuntimeGrabPoint = true;
-        }
-
-        UpdateGrabPointPosition();
-    }
+    private GhostEnemy hoveredGhost;
+    private GroundLightBoostPickup hoveredPickup;
+    private Vector3 rayEndPoint;
 
     void OnEnable()
     {
-        if (bButtonAction.action != null) bButtonAction.action.Enable();
-        if (yButtonAction.action != null) yButtonAction.action.Enable();
-    }
-
-    void OnDisable()
-    {
-        if (grabbedGhost != null)
+        if (grabAction.action != null)
         {
-            grabbedGhost.Release(this);
-            grabbedGhost = null;
-        }
-
-        if (bButtonAction.action != null) bButtonAction.action.Disable();
-        if (yButtonAction.action != null) yButtonAction.action.Disable();
-    }
-
-    void OnDestroy()
-    {
-        if (ownsRuntimeGrabPoint && grabPoint != null)
-        {
-            Destroy(grabPoint.gameObject);
-        }
-    }
-
-    private void UpdateGrabPointPosition()
-    {
-        if (grabPoint == null) return;
-
-        if (rightCursor != null && rightCursor.gameObject.activeInHierarchy)
-        {
-            grabPoint.position = rightCursor.position;
-            grabPoint.rotation = rightCursor.rotation;
-        }
-        else if (rightController != null)
-        {
-            grabPoint.position = rightController.TransformPoint(new Vector3(0f, 0f, controllerZOffset));
-            grabPoint.rotation = rightController.rotation;
-        }
-        else
-        {
-            grabPoint.position = transform.TransformPoint(new Vector3(0f, 0f, controllerZOffset));
-            grabPoint.rotation = transform.rotation;
+            grabAction.action.Enable();
         }
     }
 
     void Update()
     {
-        UpdateGrabPointPosition();
-
-        if (grabbedGhost != null && !grabbedGhost.IsGrabbed)
+        if (LightOreGameManager.Instance != null && LightOreGameManager.Instance.IsGameEnded)
         {
-            grabbedGhost = null;
+            ReleaseHeldGhost();
+            SetRayVisible(false);
+            return;
         }
 
-        bool bPressed = bButtonAction.action != null && bButtonAction.action.WasPressedThisFrame();
-        bool yPressed = yButtonAction.action != null && yButtonAction.action.WasPressedThisFrame();
-        bool grabPressedThisFrame = bPressed || yPressed;
-
-        bool bHeld = bButtonAction.action != null && bButtonAction.action.IsPressed();
-        bool yHeld = yButtonAction.action != null && yButtonAction.action.IsPressed();
-        bool grabHeld = bHeld || yHeld;
-
-        if (grabbedGhost == null)
+        if (heldGhost != null)
         {
-            if (grabPressedThisFrame)
+            UpdateHeldGhost();
+            UpdateRayVisual(true, false);
+
+            if (grabAction.action != null && (grabAction.action.WasReleasedThisFrame() || !grabAction.action.IsPressed()))
             {
-                if (logDebug)
-                {
-                    Debug.Log($"[VRGhostGrabber] Grab pressed on '{name}' at {grabPoint.position} (zOffset={controllerZOffset}).", this);
-                }
-                TryGrabNearestGhost();
+                ReleaseHeldGhost();
             }
+            return;
         }
-        else
+
+        ScanRaycastTarget();
+        UpdateRayVisual(false, hoveredGhost != null || hoveredPickup != null);
+
+        if (grabAction.action != null && grabAction.action.WasPressedThisFrame())
         {
-            if (grabHeld)
+            if (hoveredPickup != null)
             {
-                grabbedGhost.UpdateSqueeze(this, Time.deltaTime);
+                hoveredPickup.TryGrab();
+                hoveredPickup = null;
             }
-            else
+            else if (hoveredGhost != null)
             {
-                if (logDebug)
-                {
-                    Debug.Log($"[VRGhostGrabber] Released '{grabbedGhost.name}' early from '{name}'.", this);
-                }
-                grabbedGhost.Release(this);
-                grabbedGhost = null;
+                StartHoldingGhost(hoveredGhost);
+                hoveredGhost = null;
             }
         }
     }
 
-    private void TryGrabNearestGhost()
+    private void ScanRaycastTarget()
     {
-        Vector3 origin = grabPoint != null ? grabPoint.position : transform.position;
-        int hitCount = Physics.OverlapSphereNonAlloc(
-            origin,
-            grabRadius,
-            overlapBuffer,
-            ghostLayer,
-            QueryTriggerInteraction.Collide
+        hoveredGhost = null;
+        hoveredPickup = null;
+
+        Ray ray = new Ray(transform.position, transform.forward);
+        rayEndPoint = ray.origin + ray.direction * maxGrabRange;
+
+        if (!Physics.Raycast(ray, out RaycastHit hit, maxGrabRange, grabLayerMask, QueryTriggerInteraction.Collide))
+        {
+            return;
+        }
+
+        rayEndPoint = hit.point;
+
+        GroundLightBoostPickup pickup = hit.collider.GetComponentInParent<GroundLightBoostPickup>();
+        if (pickup != null)
+        {
+            hoveredPickup = pickup;
+            return;
+        }
+
+        GhostEnemy ghost = hit.collider.GetComponentInParent<GhostEnemy>();
+        if (ghost != null)
+        {
+            hoveredGhost = ghost;
+        }
+    }
+
+    private void StartHoldingGhost(GhostEnemy ghost)
+    {
+        if (ghost == null) return;
+
+        heldGhost = ghost;
+        heldGhostInitialScale = heldGhost.transform.localScale;
+        holdTimer = 0f;
+
+        Rigidbody ghostRb = heldGhost.GetComponent<Rigidbody>();
+        if (ghostRb != null)
+        {
+            wasGhostKinematic = ghostRb.isKinematic;
+            wasGhostGravity = ghostRb.useGravity;
+            ghostRb.useGravity = false;
+            ghostRb.linearVelocity = Vector3.zero;
+            ghostRb.angularVelocity = Vector3.zero;
+        }
+    }
+
+    private void UpdateHeldGhost()
+    {
+        if (heldGhost == null) return;
+
+        Vector3 desiredHoldPos = transform.position + transform.forward * holdDistance;
+        Rigidbody ghostRb = heldGhost.GetComponent<Rigidbody>();
+
+        if (ghostRb != null && !ghostRb.isKinematic)
+        {
+            Vector3 toTarget = desiredHoldPos - ghostRb.position;
+            ghostRb.linearVelocity = toTarget * holdFollowSpeed;
+        }
+        else
+        {
+            heldGhost.transform.position = Vector3.Lerp(
+                heldGhost.transform.position,
+                desiredHoldPos,
+                Mathf.Clamp01(holdFollowSpeed * Time.deltaTime)
+            );
+        }
+
+        holdTimer += Time.deltaTime;
+        float progress = holdBanishDuration > 0f ? Mathf.Clamp01(holdTimer / holdBanishDuration) : 1f;
+
+        // Shrink X and Z down to near-zero while stretching Y upward
+        float sideScaleFactor = Mathf.Lerp(1f, 0.001f, progress);
+        float topScaleY = Mathf.Max(0.001f, heldGhostInitialScale.y * upwardStretchMultiplier);
+        float currentY = Mathf.Lerp(heldGhostInitialScale.y, topScaleY, progress);
+
+        heldGhost.transform.localScale = new Vector3(
+            heldGhostInitialScale.x * sideScaleFactor,
+            currentY,
+            heldGhostInitialScale.z * sideScaleFactor
         );
 
-        GhostEnemy closestGhost = null;
-        float closestGhostDistSqr = float.MaxValue;
-
-        GroundLightBoostPickup closestPickup = null;
-        float closestPickupDistSqr = float.MaxValue;
-
-        for (int i = 0; i < hitCount; i++)
+        if (progress >= 1f)
         {
-            Collider hit = overlapBuffer[i];
-            if (hit == null) continue;
-
-            GhostEnemy ghost = hit.GetComponentInParent<GhostEnemy>();
-            if (ghost != null && !ghost.IsGrabbed)
-            {
-                float distSqr = (ghost.transform.position - origin).sqrMagnitude;
-                if (distSqr < closestGhostDistSqr)
-                {
-                    closestGhostDistSqr = distSqr;
-                    closestGhost = ghost;
-                }
-                continue;
-            }
-
-            GroundLightBoostPickup pickup = hit.GetComponentInParent<GroundLightBoostPickup>();
-            if (pickup != null)
-            {
-                float distSqr = (pickup.transform.position - origin).sqrMagnitude;
-                if (distSqr < closestPickupDistSqr)
-                {
-                    closestPickupDistSqr = distSqr;
-                    closestPickup = pickup;
-                }
-            }
+            GhostEnemy ghostToDestroy = heldGhost;
+            heldGhost = null;
+            holdTimer = 0f;
+            Destroy(ghostToDestroy.gameObject);
         }
+    }
 
-        if (closestGhost != null && closestGhost.TryGrab(this, grabPoint))
+    private void ReleaseHeldGhost()
+    {
+        if (heldGhost != null)
         {
-            grabbedGhost = closestGhost;
-            if (logDebug)
+            heldGhost.transform.localScale = heldGhostInitialScale;
+
+            Rigidbody ghostRb = heldGhost.GetComponent<Rigidbody>();
+            if (ghostRb != null)
             {
-                Debug.Log($"[VRGhostGrabber] '{name}' grabbed '{grabbedGhost.name}'.", grabbedGhost);
+                ghostRb.useGravity = wasGhostGravity;
+                ghostRb.isKinematic = wasGhostKinematic;
             }
-            return;
+            heldGhost = null;
         }
+        holdTimer = 0f;
+    }
 
-        if (closestPickup != null && closestPickup.TryGrab())
-        {
-            if (logDebug)
-            {
-                Debug.Log($"[VRGhostGrabber] '{name}' grabbed ground boost '{closestPickup.name}'.", closestPickup);
-            }
-            return;
-        }
+    private void UpdateRayVisual(bool isHolding, bool hasTarget)
+    {
+        if (grabRayLine == null) return;
 
-        if (logDebug)
+        SetRayVisible(true);
+        grabRayLine.positionCount = 2;
+        grabRayLine.useWorldSpace = true;
+        grabRayLine.SetPosition(0, transform.position);
+        grabRayLine.SetPosition(1, isHolding && heldGhost != null ? heldGhost.transform.position : rayEndPoint);
+
+        Color c = isHolding ? holdingColor : (hasTarget ? canGrabColor : idleColor);
+        grabRayLine.startColor = c;
+        grabRayLine.endColor = c;
+    }
+
+    private void SetRayVisible(bool visible)
+    {
+        if (grabRayLine != null && grabRayLine.enabled != visible)
         {
-            Debug.LogWarning($"[VRGhostGrabber] '{name}' found no available ghost or boost within {grabRadius}m on mask {ghostLayer.value} (hits={hitCount}) at {origin}.", this);
+            grabRayLine.enabled = visible;
         }
     }
 }

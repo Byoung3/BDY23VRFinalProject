@@ -25,6 +25,8 @@ public class LimenMiner : MonoBehaviour
     public float stuckMoveEpsilon = 0.12f;
     [Tooltip("How fast horizontal velocity blends toward target velocity to prevent corner snap/jitter.")]
     public float velocityAccel = 24f;
+    [Tooltip("How quickly horizontal drift is damped when idle or not actively moving.")]
+    public float idleDamping = 28f;
     [Tooltip("Seconds to hold a chosen corner-steering direction before re-evaluating.")]
     public float cornerLockDuration = 0.25f;
     [Tooltip("Seconds to stay committed to climbing once a climbable wall is engaged.")]
@@ -87,6 +89,11 @@ public class LimenMiner : MonoBehaviour
     private int preferredTurnSign = 1;
     private float climbCommitTimer = 0f;
 
+    private Vector3 queuedHorizVel = Vector3.zero;
+    private bool hasQueuedVertVel = false;
+    private float queuedVertVel = 0f;
+    private bool hasQueuedMoveCommand = false;
+
     void Awake()
     {
         rb = GetComponent<Rigidbody>();
@@ -98,6 +105,7 @@ public class LimenMiner : MonoBehaviour
         rb.useGravity = true;
         rb.isKinematic = false;
         rb.constraints = RigidbodyConstraints.FreezeRotation;
+        rb.angularVelocity = Vector3.zero;
         rb.interpolation = RigidbodyInterpolation.Interpolate;
         rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
 
@@ -204,6 +212,63 @@ public class LimenMiner : MonoBehaviour
         }
     }
 
+    private void QueueMoveVelocity(Vector3 horizVel, bool overrideVertVel, float vertVel)
+    {
+        queuedHorizVel = new Vector3(horizVel.x, 0f, horizVel.z);
+        hasQueuedVertVel = overrideVertVel;
+        queuedVertVel = vertVel;
+        hasQueuedMoveCommand = true;
+    }
+
+    private void ClearMoveCommand()
+    {
+        queuedHorizVel = Vector3.zero;
+        hasQueuedVertVel = false;
+        queuedVertVel = 0f;
+        hasQueuedMoveCommand = false;
+    }
+
+    void FixedUpdate()
+    {
+        if (rb == null || rb.isKinematic) return;
+
+        rb.angularVelocity = Vector3.zero;
+
+        bool gameEnded = LightOreGameManager.Instance != null && LightOreGameManager.Instance.IsGameEnded;
+        bool gameOver = LightOreGameManager.Instance != null && LightOreGameManager.Instance.IsGameOver;
+
+        if (IsDead || gameEnded || gameOver || !isBusy || !hasQueuedMoveCommand)
+        {
+            ClearMoveCommand();
+            ApplyIdleDriftDamping(Time.fixedDeltaTime);
+            return;
+        }
+
+        Vector3 currentVel = rb.linearVelocity;
+        Vector3 currentHoriz = new Vector3(currentVel.x, 0f, currentVel.z);
+        Vector3 nextHoriz = Vector3.MoveTowards(currentHoriz, queuedHorizVel, velocityAccel * Time.fixedDeltaTime);
+        float nextVert = hasQueuedVertVel ? queuedVertVel : currentVel.y;
+
+        rb.linearVelocity = new Vector3(nextHoriz.x, nextVert, nextHoriz.z);
+        ClearMoveCommand();
+    }
+
+    private void ApplyIdleDriftDamping(float deltaTime)
+    {
+        Vector3 currentVel = rb.linearVelocity;
+        Vector3 flatVel = new Vector3(currentVel.x, 0f, currentVel.z);
+
+        float blend = Mathf.Clamp01(idleDamping * deltaTime);
+        Vector3 dampedFlat = Vector3.Lerp(flatVel, Vector3.zero, blend);
+
+        if (dampedFlat.sqrMagnitude < 0.0004f)
+        {
+            dampedFlat = Vector3.zero;
+        }
+
+        rb.linearVelocity = new Vector3(dampedFlat.x, currentVel.y, dampedFlat.z);
+    }
+
     void Update()
     {
         if (IsDead) return;
@@ -267,6 +332,7 @@ public class LimenMiner : MonoBehaviour
         IsDead = true;
         isBusy = true;
         StopAllCoroutines();
+        ClearMoveCommand();
         SetLocomotionState(false, false);
         ResetDetourLock();
         climbCommitTimer = 0f;
@@ -274,6 +340,7 @@ public class LimenMiner : MonoBehaviour
         if (rb != null)
         {
             rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
+            rb.angularVelocity = Vector3.zero;
             rb.useGravity = true;
         }
 
@@ -546,10 +613,12 @@ public class LimenMiner : MonoBehaviour
         Vector3 lookFlat = facingWorldPos - transform.position;
         lookFlat.y = 0f;
 
-        if (moveDir.sqrMagnitude > 0.001f && detourLockTimer > 0f)
+        if (moveDir.sqrMagnitude > 0.001f)
         {
-            Vector3 blended = Vector3.Slerp(lookFlat.sqrMagnitude > 0.0001f ? lookFlat.normalized : moveDir, moveDir, 0.35f);
-            lookFlat = blended;
+            Vector3 targetDir = lookFlat.sqrMagnitude > 0.0001f
+                ? Vector3.Slerp(lookFlat.normalized, moveDir.normalized, detourLockTimer > 0f ? 0.45f : 0.25f)
+                : moveDir.normalized;
+            lookFlat = targetDir;
         }
 
         if (lookFlat.sqrMagnitude < 0.0001f) return;
@@ -658,10 +727,6 @@ public class LimenMiner : MonoBehaviour
                                && continuousClimbTimer < maxContinuousClimbTime
                                && CanClimbUpward();
 
-            Vector3 currentVel = rb.linearVelocity;
-            Vector3 targetHorizVel;
-            float targetVertVel = currentVel.y;
-
             if (shouldClimb)
             {
                 isClimbing = true;
@@ -669,8 +734,9 @@ public class LimenMiner : MonoBehaviour
                 rb.useGravity = false;
                 ResetDetourLock();
                 SetLocomotionState(true, false);
-                targetHorizVel = new Vector3(climbDir.x * walkSpeed * 0.55f, 0f, climbDir.z * walkSpeed * 0.55f);
-                targetVertVel = climbSpeed;
+
+                Vector3 climbHoriz = new Vector3(climbDir.x * walkSpeed * 0.55f, 0f, climbDir.z * walkSpeed * 0.55f);
+                QueueMoveVelocity(climbHoriz, true, climbSpeed);
             }
             else
             {
@@ -681,8 +747,10 @@ public class LimenMiner : MonoBehaviour
                     isClimbing = false;
                     continuousClimbTimer = 0f;
                     rb.useGravity = true;
-                    targetVertVel = Mathf.Max(1.0f, currentVel.y);
-                    targetHorizVel = new Vector3(climbDir.x * walkSpeed, 0f, climbDir.z * walkSpeed);
+
+                    float lipLift = Mathf.Max(cornerLipLiftVelocity, rb.linearVelocity.y);
+                    Vector3 exitHoriz = new Vector3(climbDir.x * walkSpeed, 0f, climbDir.z * walkSpeed);
+                    QueueMoveVelocity(exitHoriz, true, lipLift);
                     preferredTurnSign = -preferredTurnSign;
                 }
                 else
@@ -694,32 +762,32 @@ public class LimenMiner : MonoBehaviour
                     {
                         if (IsGrounded() && hopTimer <= 0f && CanClimbUpward())
                         {
-                            targetHorizVel = new Vector3(climbDir.x * walkSpeed * 0.9f, 0f, climbDir.z * walkSpeed * 0.9f);
-                            targetVertVel = stepHopForce;
+                            Vector3 hopHoriz = new Vector3(climbDir.x * walkSpeed * 0.9f, 0f, climbDir.z * walkSpeed * 0.9f);
+                            QueueMoveVelocity(hopHoriz, true, stepHopForce);
                             hopTimer = hopCooldown;
                         }
                         else
                         {
-                            targetHorizVel = new Vector3(moveDir.x * walkSpeed * 0.85f, 0f, moveDir.z * walkSpeed * 0.85f);
+                            Vector3 wallSlideHoriz = new Vector3(moveDir.x * walkSpeed * 0.85f, 0f, moveDir.z * walkSpeed * 0.85f);
+                            QueueMoveVelocity(wallSlideHoriz, false, 0f);
                         }
                     }
                     else
                     {
-                        targetHorizVel = new Vector3(moveDir.x * walkSpeed, 0f, moveDir.z * walkSpeed);
+                        Vector3 walkHoriz = new Vector3(moveDir.x * walkSpeed, 0f, moveDir.z * walkSpeed);
+                        QueueMoveVelocity(walkHoriz, false, 0f);
                     }
                 }
             }
-
-            Vector3 currentHorizVel = new Vector3(currentVel.x, 0f, currentVel.z);
-            Vector3 smoothedHorizVel = Vector3.MoveTowards(currentHorizVel, targetHorizVel, velocityAccel * Time.fixedDeltaTime);
-            rb.linearVelocity = new Vector3(smoothedHorizVel.x, targetVertVel, smoothedHorizVel.z);
         }
 
+        ClearMoveCommand();
         ResetDetourLock();
         climbCommitTimer = 0f;
         SetClimbingAnimation(false);
         rb.useGravity = true;
         rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
+        rb.angularVelocity = Vector3.zero;
 
         if (!IsDead && reachedTarget && target.chunk != null && target.chunk.Data != null)
         {

@@ -55,6 +55,13 @@ public class WorldGenerator : MonoBehaviour
             return;
         }
         Instance = this;
+
+        // Apply menu selection before Start() spawns chunks or calculates world bounds
+        if (WorldSizeSelection.HasSelection)
+        {
+            worldSizeX = Mathf.Max(1, WorldSizeSelection.SelectedSizeX);
+            worldSizeZ = Mathf.Max(1, WorldSizeSelection.SelectedSizeZ);
+        }
     }
 
     void Start()

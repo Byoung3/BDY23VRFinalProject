@@ -88,7 +88,6 @@ public class GroundLightBoostPickup : MonoBehaviour
     {
         if (followParticles == null) return;
 
-        // If the ParticleSystem is not parented under the pickup, keep its position synced each frame
         if (followParticles.transform.parent != transform)
         {
             followParticles.transform.position = transform.TransformPoint(particleLocalOffset);
@@ -132,7 +131,7 @@ public class GroundLightBoostPickup : MonoBehaviour
 
         if (AudioManager.Instance != null)
         {
-            AudioManager.Instance?.PlaySfxAtPosition(AudioManager.Instance.fairyBoostClip, transform.position);
+            AudioManager.Instance.PlaySfxAtPosition(AudioManager.Instance.fairyBoostClip, transform.position);
         }
 
         CleanupAndDestroy();
@@ -166,7 +165,6 @@ public class GroundLightBoostPickup : MonoBehaviour
         int wy = Mathf.FloorToInt(localPos.y);
         int wz = Mathf.FloorToInt(localPos.z);
 
-        // If outside solid ground, drop down toward solid ground below
         if (!gen.IsSolidGroundVoxel(wx, wy, wz))
         {
             for (int y = wy; y >= 1; y--)
