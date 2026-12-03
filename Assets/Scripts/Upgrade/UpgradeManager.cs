@@ -132,12 +132,12 @@ public class UpgradeManager : MonoBehaviour
 
         if (chooseSpeed)
         {
-            AudioManager.Instance.PlayUpgrade();
+            AudioManager.Instance?.PlayUpgrade();
             miningSpeedLevel++;
         }
         else
         {
-            AudioManager.Instance.PlayUpgrade();
+            AudioManager.Instance?.PlayUpgrade();
             oreYieldLevel++;
         }
 
@@ -160,9 +160,21 @@ public class UpgradeManager : MonoBehaviour
         int waveMax = Mathf.Max(waveMin, maxGhostsPerWave + waveBonus);
         int countToSpawn = Mathf.Min(availableSlots, Random.Range(waveMin, waveMax + 1));
 
+        if (countToSpawn <= 0) return;
+
+        WorldGenerator generator = worldGenerator != null ? worldGenerator : WorldGenerator.Instance;
+        Vector3 waveOrigin = generator != null
+            ? generator.GetRandomEdgeWorldPosition(verticalSpread)
+            : transform.position;
+
         for (int i = 0; i < countToSpawn; i++)
         {
-            SpawnSingleGhost();
+            SpawnSingleGhost(waveOrigin);
+        }
+
+        if (AudioManager.Instance != null)
+        {
+            AudioManager.Instance.PlayGhostSpawnAt(waveOrigin);
         }
 
         ApplyGhostScaling();
@@ -177,21 +189,20 @@ public class UpgradeManager : MonoBehaviour
         int clampedTarget = Mathf.Min(targetCount, maxActiveGhosts);
         while (activeGhosts.Count < clampedTarget)
         {
-            SpawnSingleGhost();
+            WorldGenerator generator = worldGenerator != null ? worldGenerator : WorldGenerator.Instance;
+            Vector3 spawnCenter = generator != null
+                ? generator.GetRandomEdgeWorldPosition(verticalSpread)
+                : transform.position;
+            SpawnSingleGhost(spawnCenter);
         }
     }
 
-    private void SpawnSingleGhost()
+    private void SpawnSingleGhost(Vector3 centerPos)
     {
         if (ghostPrefab == null || activeGhosts.Count >= maxActiveGhosts) return;
 
-        WorldGenerator generator = worldGenerator != null ? worldGenerator : WorldGenerator.Instance;
-        Vector3 baseEdgePos = generator != null
-            ? generator.GetRandomEdgeWorldPosition(verticalSpread)
-            : transform.position;
-
         Vector3 scatter = Random.insideUnitSphere * groupScatterRadius;
-        Vector3 spawnPos = baseEdgePos + scatter;
+        Vector3 spawnPos = centerPos + scatter;
 
         GameObject ghostObj = Instantiate(ghostPrefab, spawnPos, Quaternion.identity);
         GhostEnemy ghost = ghostObj.GetComponent<GhostEnemy>();

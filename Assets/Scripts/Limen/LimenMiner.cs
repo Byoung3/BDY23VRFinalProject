@@ -720,7 +720,7 @@ public class LimenMiner : MonoBehaviour
                     {
                         if (AudioManager.Instance != null)
                         {
-                            AudioManager.Instance.PlayMining();
+                            AudioManager.Instance?.PlaySfxAtPosition(AudioManager.Instance.miningClip, transform.position, 0.8f);
                         }
                         soundTimer = 0.35f;
                     }

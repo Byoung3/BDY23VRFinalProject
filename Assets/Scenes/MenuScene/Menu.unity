@@ -648,17 +648,20 @@ MonoBehaviour:
   feedOreClip: {fileID: 8300000, guid: e5078c067c43d0144a70ebf109186039, type: 3}
   upgradeClip: {fileID: 8300000, guid: d1fa46f78db0a0d40baf0a014a380592, type: 3}
   fairyBoostClip: {fileID: 8300000, guid: 8797276074279804186fbdf384b087de, type: 3}
+  defaultMinDistance: 1.5
+  defaultMaxDistance: 25
+  spatialDopplerLevel: 0.25
   sceneMusicList:
-  - sceneName: Menu.unity
+  - sceneName: Menu
     musicClip: {fileID: 8300000, guid: 5c100dca79bbfd94ea268482edf215ec, type: 3}
     volume: 1
-  - sceneName: MainScene.unity
+  - sceneName: MainScene
     musicClip: {fileID: 8300000, guid: 44bcbf3d2d9ace04d9abce0fe2217bf6, type: 3}
-    volume: 1
-  - sceneName: YouLose.unity
+    volume: 0.9
+  - sceneName: YouLose
     musicClip: {fileID: 8300000, guid: ea30c142a6f7a9f46851cba5be489e05, type: 3}
     volume: 1
-  - sceneName: YouWin.unity
+  - sceneName: YouWin
     musicClip: {fileID: 8300000, guid: 5a020bb983d97ae4fab09db3238f6788, type: 3}
     volume: 1
   defaultMusicClip: {fileID: 8300000, guid: 5c100dca79bbfd94ea268482edf215ec, type: 3}

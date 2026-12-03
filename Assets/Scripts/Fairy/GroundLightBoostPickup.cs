@@ -132,7 +132,7 @@ public class GroundLightBoostPickup : MonoBehaviour
 
         if (AudioManager.Instance != null)
         {
-            AudioManager.Instance.PlayFairyBoost();
+            AudioManager.Instance?.PlaySfxAtPosition(AudioManager.Instance.fairyBoostClip, transform.position);
         }
 
         CleanupAndDestroy();

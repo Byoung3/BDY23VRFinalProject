@@ -28,6 +28,11 @@ public class AudioManager : MonoBehaviour
     public AudioClip upgradeClip;
     public AudioClip fairyBoostClip;
 
+    [Header("3D Directional Audio Defaults")]
+    public float defaultMinDistance = 1.5f;
+    public float defaultMaxDistance = 25f;
+    [Range(0f, 5f)] public float spatialDopplerLevel = 0f;
+
     [Header("Scene Background Music")]
     public List<SceneMusicEntry> sceneMusicList = new List<SceneMusicEntry>();
     public AudioClip defaultMusicClip;
@@ -59,6 +64,7 @@ public class AudioManager : MonoBehaviour
             sfxSource = gameObject.AddComponent<AudioSource>();
             sfxSource.loop = false;
             sfxSource.playOnAwake = false;
+            sfxSource.spatialBlend = 0f;
         }
     }
 
@@ -117,6 +123,7 @@ public class AudioManager : MonoBehaviour
         }
     }
 
+    // 2D UI / Global Sound Effects
     public void PlaySelect() => PlaySfx(selectClip);
     public void PlayDeselect() => PlaySfx(deselectClip);
     public void PlayGhostSpawn() => PlaySfx(ghostSpawnClip);
@@ -125,6 +132,22 @@ public class AudioManager : MonoBehaviour
     public void PlayUpgrade() => PlaySfx(upgradeClip);
     public void PlayFairyBoost() => PlaySfx(fairyBoostClip);
 
+    // 3D Directional Sound Effects
+    public void PlayGhostSpawnAt(Vector3 worldPosition, float volumeScale = 1f)
+        => PlaySfxAtPosition(ghostSpawnClip, worldPosition, volumeScale);
+
+    public void PlayMiningAt(Vector3 worldPosition, float volumeScale = 0.8f)
+        => PlaySfxAtPosition(miningClip, worldPosition, volumeScale);
+
+    public void PlayFeedOreAt(Vector3 worldPosition, float volumeScale = 1f)
+        => PlaySfxAtPosition(feedOreClip, worldPosition, volumeScale);
+
+    public void PlayUpgradeAt(Vector3 worldPosition, float volumeScale = 1f)
+        => PlaySfxAtPosition(upgradeClip, worldPosition, volumeScale);
+
+    public void PlayFairyBoostAt(Vector3 worldPosition, float volumeScale = 1f)
+        => PlaySfxAtPosition(fairyBoostClip, worldPosition, volumeScale);
+
     public void PlaySfx(AudioClip clip, float volumeScale = 1f)
     {
         if (sfxSource == null || clip == null) return;
@@ -132,5 +155,31 @@ public class AudioManager : MonoBehaviour
         sfxSource.pitch = 1f + UnityEngine.Random.Range(-sfxPitchJitter, sfxPitchJitter);
         sfxSource.PlayOneShot(clip, volumeScale);
         sfxSource.pitch = 1f;
+    }
+
+    public void PlaySfxAtPosition(
+        AudioClip clip,
+        Vector3 worldPosition,
+        float volumeScale = 1f,
+        float minDistance = -1f,
+        float maxDistance = -1f)
+    {
+        if (clip == null) return;
+
+        GameObject tempObj = new GameObject($"SFX_3D_{clip.name}");
+        tempObj.transform.position = worldPosition;
+
+        AudioSource source = tempObj.AddComponent<AudioSource>();
+        source.clip = clip;
+        source.spatialBlend = 1f;
+        source.dopplerLevel = spatialDopplerLevel;
+        source.rolloffMode = AudioRolloffMode.Logarithmic;
+        source.minDistance = minDistance > 0f ? minDistance : defaultMinDistance;
+        source.maxDistance = maxDistance > 0f ? maxDistance : defaultMaxDistance;
+        source.pitch = 1f + UnityEngine.Random.Range(-sfxPitchJitter, sfxPitchJitter);
+        source.PlayOneShot(clip, volumeScale);
+
+        float lifetime = Mathf.Max(0.1f, clip.length / Mathf.Max(0.25f, source.pitch)) + 0.1f;
+        Destroy(tempObj, lifetime);
     }
 }
