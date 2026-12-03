@@ -45,9 +45,10 @@ public class LimenMiner : MonoBehaviour
     public float upgradeNodeMineTime = 1.5f;
     public float trophyMineTime = 2f;
 
-    [Header("Mining Animation (Optional)")]
+    [Header("Animation (Optional)")]
     public Animator animator;
     public string miningBoolParameter = "IsMining";
+    public string climbingBoolParameter = "IsClimbing";
 
     [Header("Point Light & Life")]
     public Light limenLight;
@@ -74,6 +75,8 @@ public class LimenMiner : MonoBehaviour
     private float hopTimer = 0f;
     private int miningBoolHash;
     private bool hasMiningParam = false;
+    private int climbingBoolHash;
+    private bool hasClimbingParam = false;
 
     private float currentLightLife;
     private bool hasActiveTarget = false;
@@ -116,6 +119,19 @@ public class LimenMiner : MonoBehaviour
                 {
                     miningBoolHash = Animator.StringToHash(miningBoolParameter);
                     hasMiningParam = true;
+                    break;
+                }
+            }
+        }
+
+        if (animator != null && !string.IsNullOrEmpty(climbingBoolParameter))
+        {
+            foreach (AnimatorControllerParameter param in animator.parameters)
+            {
+                if (param.name == climbingBoolParameter && param.type == AnimatorControllerParameterType.Bool)
+                {
+                    climbingBoolHash = Animator.StringToHash(climbingBoolParameter);
+                    hasClimbingParam = true;
                     break;
                 }
             }
@@ -251,7 +267,7 @@ public class LimenMiner : MonoBehaviour
         IsDead = true;
         isBusy = true;
         StopAllCoroutines();
-        SetMiningAnimation(false);
+        SetLocomotionState(false, false);
         ResetDetourLock();
         climbCommitTimer = 0f;
 
@@ -550,6 +566,20 @@ public class LimenMiner : MonoBehaviour
         }
     }
 
+    private void SetClimbingAnimation(bool active)
+    {
+        if (animator != null && hasClimbingParam)
+        {
+            animator.SetBool(climbingBoolHash, active);
+        }
+    }
+
+    private void SetLocomotionState(bool climbing, bool mining)
+    {
+        SetClimbingAnimation(climbing);
+        SetMiningAnimation(mining);
+    }
+
     private IEnumerator WalkAndMineRoutine(VoxelSelectionQueue.SelectedVoxel target)
     {
         isBusy = true;
@@ -557,7 +587,7 @@ public class LimenMiner : MonoBehaviour
         activeTarget = target;
         ResetDetourLock();
         climbCommitTimer = 0f;
-        SetMiningAnimation(false);
+        SetLocomotionState(false, false);
 
         float startY = transform.position.y;
         float chaseElapsed = 0f;
@@ -638,11 +668,14 @@ public class LimenMiner : MonoBehaviour
                 continuousClimbTimer += Time.fixedDeltaTime;
                 rb.useGravity = false;
                 ResetDetourLock();
+                SetLocomotionState(true, false);
                 targetHorizVel = new Vector3(climbDir.x * walkSpeed * 0.55f, 0f, climbDir.z * walkSpeed * 0.55f);
                 targetVertVel = climbSpeed;
             }
             else
             {
+                SetClimbingAnimation(false);
+
                 if (isClimbing)
                 {
                     isClimbing = false;
@@ -684,6 +717,7 @@ public class LimenMiner : MonoBehaviour
 
         ResetDetourLock();
         climbCommitTimer = 0f;
+        SetClimbingAnimation(false);
         rb.useGravity = true;
         rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
 
@@ -701,7 +735,7 @@ public class LimenMiner : MonoBehaviour
 
             if (mineDuration >= 0f && blockToMine != BlockType.Bedrock && blockToMine != BlockType.Air)
             {
-                SetMiningAnimation(true);
+                SetLocomotionState(false, true);
 
                 float elapsed = 0f;
                 float soundTimer = 0f;
@@ -720,7 +754,7 @@ public class LimenMiner : MonoBehaviour
                     {
                         if (AudioManager.Instance != null)
                         {
-                            AudioManager.Instance?.PlaySfxAtPosition(AudioManager.Instance.miningClip, transform.position, 0.8f);
+                            AudioManager.Instance.PlayMiningAt(transform.position, 0.8f);
                         }
                         soundTimer = 0.35f;
                     }
@@ -790,7 +824,7 @@ public class LimenMiner : MonoBehaviour
         }
 
         hasActiveTarget = false;
-        SetMiningAnimation(false);
+        SetLocomotionState(false, false);
         isBusy = false;
     }
 
