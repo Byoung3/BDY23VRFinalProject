@@ -132,10 +132,12 @@ public class UpgradeManager : MonoBehaviour
 
         if (chooseSpeed)
         {
+            AudioManager.Instance.PlayUpgrade();
             miningSpeedLevel++;
         }
         else
         {
+            AudioManager.Instance.PlayUpgrade();
             oreYieldLevel++;
         }
 

@@ -25,6 +25,8 @@ public class AudioManager : MonoBehaviour
     public AudioClip ghostSpawnClip;
     public AudioClip miningClip;
     public AudioClip feedOreClip;
+    public AudioClip upgradeClip;
+    public AudioClip fairyBoostClip;
 
     [Header("Scene Background Music")]
     public List<SceneMusicEntry> sceneMusicList = new List<SceneMusicEntry>();
@@ -120,6 +122,8 @@ public class AudioManager : MonoBehaviour
     public void PlayGhostSpawn() => PlaySfx(ghostSpawnClip);
     public void PlayMining() => PlaySfx(miningClip);
     public void PlayFeedOre() => PlaySfx(feedOreClip);
+    public void PlayUpgrade() => PlaySfx(upgradeClip);
+    public void PlayFairyBoost() => PlaySfx(fairyBoostClip);
 
     public void PlaySfx(AudioClip clip, float volumeScale = 1f)
     {

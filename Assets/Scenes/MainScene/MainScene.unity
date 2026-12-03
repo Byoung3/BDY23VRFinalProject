@@ -386,14 +386,14 @@ MonoBehaviour:
   worldGenerator: {fileID: 569903629}
   baseGhostCount: 1
   ghostsAddedPerUpgrade: 1
-  maxActiveGhosts: 12
-  initialWaveDelay: 15
-  minWaveInterval: 14
-  maxWaveInterval: 28
+  maxActiveGhosts: 8
+  initialWaveDelay: 20
+  minWaveInterval: 15
+  maxWaveInterval: 30
   minGhostsPerWave: 1
   maxGhostsPerWave: 3
   extraGhostsPerWavePerUpgrade: 1
-  verticalSpread: 30
+  verticalSpread: 40
   groupScatterRadius: 2.5
   ghostSpeedMultiplierPerLevel: 0.15
 --- !u!1 &607801319
@@ -486,11 +486,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ba9781871dcd0c74984bf4d1bd9cf601, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GroundLightBoostSpawner
-  boostPickupPrefab: {fileID: 0}
+  boostPickupPrefab: {fileID: 597755849200891909, guid: c366445af1cdae442a515bbb79bb29b5, type: 3}
   worldGenerator: {fileID: 569903629}
   maxActivePickups: 2
-  minSpawnDelay: 8
-  maxSpawnDelay: 20
+  minSpawnDelay: 0
+  maxSpawnDelay: 5
   groundSampleAttempts: 30
 --- !u!1 &790432122
 GameObject:
@@ -897,12 +897,12 @@ MonoBehaviour:
       m_Flags: 0
       m_Priority: 0
     m_Reference: {fileID: 1135593887748071685, guid: c348712bda248c246b8c49b3db54643f, type: 3}
-  oreCost: 25
+  oreCost: 50
   durationSeconds: 5
   lineOrigin: {fileID: 1705927479}
   trophyTarget: {fileID: 30427260164093568, guid: 414e8da994305fe45ba3b91f7781c519, type: 3}
   targetOffset: {x: 0, y: 0, z: 0}
-  logDebug: 1
+  logDebug: 0
 --- !u!120 &1383344694
 LineRenderer:
   serializedVersion: 3

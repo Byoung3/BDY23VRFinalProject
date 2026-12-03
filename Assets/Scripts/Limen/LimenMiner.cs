@@ -18,6 +18,11 @@ public class LimenMiner : MonoBehaviour
     public float aboveBlockReachBonus = 1.1f;
     public float pollInterval = 0.15f;
     public float maxChaseTime = 12f;
+    [Tooltip("Max seconds spent continuously climbing before breaking out of climb mode.")]
+    public float maxContinuousClimbTime = 1.6f;
+    [Tooltip("Max seconds with almost no movement progress before releasing a stuck target.")]
+    public float maxStuckTime = 2.0f;
+    public float stuckMoveEpsilon = 0.12f;
     [Tooltip("How fast horizontal velocity blends toward target velocity to prevent corner snap/jitter.")]
     public float velocityAccel = 24f;
     [Tooltip("Seconds to hold a chosen corner-steering direction before re-evaluating.")]
@@ -556,6 +561,9 @@ public class LimenMiner : MonoBehaviour
 
         float startY = transform.position.y;
         float chaseElapsed = 0f;
+        float continuousClimbTimer = 0f;
+        float stuckTimer = 0f;
+        Vector3 lastProgressPos = transform.position;
         bool reachedTarget = false;
         bool isClimbing = false;
 
@@ -581,14 +589,30 @@ public class LimenMiner : MonoBehaviour
                 break;
             }
 
+            if (Vector3.Distance(transform.position, lastProgressPos) > stuckMoveEpsilon)
+            {
+                lastProgressPos = transform.position;
+                stuckTimer = 0f;
+            }
+            else
+            {
+                stuckTimer += Time.fixedDeltaTime;
+                if (stuckTimer >= maxStuckTime)
+                {
+                    break;
+                }
+            }
+
             Vector3 moveDir = ChooseWalkDirection(target.worldCenter, Time.fixedDeltaTime);
             bool wallAhead = IsWallDirectlyAhead(target.worldCenter, moveDir, out Vector3 climbDir);
 
             Vector3 effectiveDir = (isClimbing || wallAhead) ? climbDir : moveDir;
             RotateToward(target.worldCenter, effectiveDir, Time.fixedDeltaTime);
 
+            bool targetNeedsClimb = target.worldCenter.y > transform.position.y + 0.45f;
             bool withinClimbRange = (transform.position.y - startY) < maxClimbHeightAboveStart
-                                    && target.worldCenter.y >= transform.position.y - 2.5f;
+                                    && targetNeedsClimb
+                                    && continuousClimbTimer < maxContinuousClimbTime;
 
             if (wallAhead && withinClimbRange && CanClimbUpward())
             {
@@ -601,6 +625,7 @@ public class LimenMiner : MonoBehaviour
 
             bool shouldClimb = climbCommitTimer > 0f
                                && (transform.position.y - startY) < maxClimbHeightAboveStart
+                               && continuousClimbTimer < maxContinuousClimbTime
                                && CanClimbUpward();
 
             Vector3 currentVel = rb.linearVelocity;
@@ -610,6 +635,7 @@ public class LimenMiner : MonoBehaviour
             if (shouldClimb)
             {
                 isClimbing = true;
+                continuousClimbTimer += Time.fixedDeltaTime;
                 rb.useGravity = false;
                 ResetDetourLock();
                 targetHorizVel = new Vector3(climbDir.x * walkSpeed * 0.55f, 0f, climbDir.z * walkSpeed * 0.55f);
@@ -620,12 +646,15 @@ public class LimenMiner : MonoBehaviour
                 if (isClimbing)
                 {
                     isClimbing = false;
+                    continuousClimbTimer = 0f;
                     rb.useGravity = true;
                     targetVertVel = Mathf.Max(1.0f, currentVel.y);
                     targetHorizVel = new Vector3(climbDir.x * walkSpeed, 0f, climbDir.z * walkSpeed);
+                    preferredTurnSign = -preferredTurnSign;
                 }
                 else
                 {
+                    continuousClimbTimer = Mathf.Max(0f, continuousClimbTimer - Time.fixedDeltaTime * 0.5f);
                     rb.useGravity = true;
 
                     if (wallAhead)

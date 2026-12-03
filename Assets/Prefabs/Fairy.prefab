@@ -14,7 +14,7 @@ GameObject:
   - component: {fileID: 4024573433148552959}
   - component: {fileID: 8334768553928623696}
   - component: {fileID: 8718412796263676688}
-  m_Layer: 0
+  m_Layer: 10
   m_Name: Fairy
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -155,7 +155,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GroundLightBoostPickup
   lightBoostAmount: 30
-  moveSpeed: 2.6
+  moveSpeed: 3.5
   turnSpeed: 6
   waypointArriveDistance: 0.6
   pickTargetInterval: 2.5
@@ -176,7 +176,7 @@ GameObject:
   - component: {fileID: 6569323026019057842}
   - component: {fileID: 207198298687019331}
   - component: {fileID: 3678134516824367513}
-  m_Layer: 0
+  m_Layer: 10
   m_Name: Trail
   m_TagString: Untagged
   m_Icon: {fileID: 0}

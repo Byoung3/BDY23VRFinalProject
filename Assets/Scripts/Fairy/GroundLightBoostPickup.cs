@@ -7,7 +7,7 @@ public class GroundLightBoostPickup : MonoBehaviour
     public float lightBoostAmount = 30f;
 
     [Header("Ground Flight Movement")]
-    public float moveSpeed = 2.6f;
+    public float moveSpeed = 3.5f;
     public float turnSpeed = 6f;
     public float waypointArriveDistance = 0.6f;
     public float pickTargetInterval = 2.5f;
@@ -132,7 +132,7 @@ public class GroundLightBoostPickup : MonoBehaviour
 
         if (AudioManager.Instance != null)
         {
-            AudioManager.Instance.PlayFeedOre();
+            AudioManager.Instance.PlayFairyBoost();
         }
 
         CleanupAndDestroy();
