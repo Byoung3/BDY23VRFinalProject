@@ -4,7 +4,8 @@ How to Play:
  - Mine ore and feed it to limens to keep them healhy
  - Without ore they die
  - The more red and dim their lights are they are, the less healthy
- - Stop Ghosts rom touching limens. They hurt the limens by decreasing their light
+ - Stop Ghosts from touching limens. They hurt the limens by decreasing their light.
+ - Grab white fairies to increase max health on every limen
  - If all limens die, you lose!
  - If you mine the trophy, you win!
 
@@ -13,8 +14,8 @@ Controls:
  - Right Trigger - Select
  - A - Get Ore in Hand
  - Grip - Move
- - Y or B - Squeeze Ghosts
-- X - Use 30 ore to get a 5 second line to the trophy
+ - Y or B - Squeeze Ghosts or Grab Fairies
+ - X - Use 30 ore to get a 5 second line to the trophy
 
 
 Assets Used:
