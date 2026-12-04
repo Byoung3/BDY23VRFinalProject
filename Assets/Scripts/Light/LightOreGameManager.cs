@@ -13,6 +13,14 @@ public class LightOreGameManager : MonoBehaviour
     public TMP_Text lightOreText;
     public HandLightOreFeeder handOreFeeder;
 
+    [Header("Canvas Status Banner")]
+    public TMP_Text statusBannerText;
+    public float bannerDisplayDuration = 2f;
+    public string winBannerMessage = "You Win!";
+    public string gameOverBannerMessage = "Game Over!";
+    public Color winBannerColor = new Color(1f, 0.92f, 0.35f);
+    public Color gameOverBannerColor = new Color(1f, 0.3f, 0.3f);
+
     [Header("Game Over & Ending Scene")]
     public GameObject gameOverPanel;
     public string endingSceneName = "YouLose.unity";
@@ -28,6 +36,7 @@ public class LightOreGameManager : MonoBehaviour
     public bool IsGameEnded => IsGameOver || HasWon;
 
     private readonly HashSet<LimenMiner> livingLimens = new HashSet<LimenMiner>();
+    private Coroutine statusBannerCoroutine;
 
     void Awake()
     {
@@ -51,6 +60,8 @@ public class LightOreGameManager : MonoBehaviour
         {
             winPanel.SetActive(false);
         }
+
+        ClearStatusBanner();
 
         if (handOreFeeder == null)
         {
@@ -130,9 +141,11 @@ public class LightOreGameManager : MonoBehaviour
             winPanel.SetActive(true);
         }
 
+        ShowStatusBanner(winBannerMessage, winBannerColor);
+
         if (!string.IsNullOrEmpty(winSceneName))
         {
-            StartCoroutine(LoadSceneRoutine(winSceneName));
+            StartCoroutine(LoadSceneRoutine(ResolveSceneName(winSceneName)));
         }
 
         Debug.Log("Trophy mined! You win!");
@@ -140,6 +153,8 @@ public class LightOreGameManager : MonoBehaviour
 
     private void TriggerGameOver()
     {
+        if (IsGameEnded) return;
+
         IsGameOver = true;
 
         if (VoxelSelectionQueue.Instance != null)
@@ -152,19 +167,66 @@ public class LightOreGameManager : MonoBehaviour
             gameOverPanel.SetActive(true);
         }
 
+        ShowStatusBanner(gameOverBannerMessage, gameOverBannerColor);
+
         if (!string.IsNullOrEmpty(endingSceneName))
         {
-            StartCoroutine(LoadSceneRoutine(endingSceneName));
+            StartCoroutine(LoadSceneRoutine(ResolveSceneName(endingSceneName)));
         }
 
         Debug.Log("All Limens have died. Game Over!");
     }
 
+    private void ShowStatusBanner(string message, Color color)
+    {
+        if (statusBannerText == null) return;
+
+        if (statusBannerCoroutine != null)
+        {
+            StopCoroutine(statusBannerCoroutine);
+        }
+
+        statusBannerCoroutine = StartCoroutine(StatusBannerRoutine(message, color));
+    }
+
+    private IEnumerator StatusBannerRoutine(string message, Color color)
+    {
+        statusBannerText.gameObject.SetActive(true);
+        statusBannerText.text = message;
+        statusBannerText.color = color;
+
+        if (bannerDisplayDuration > 0f)
+        {
+            yield return new WaitForSecondsRealtime(bannerDisplayDuration);
+        }
+
+        ClearStatusBanner();
+        statusBannerCoroutine = null;
+    }
+
+    private void ClearStatusBanner()
+    {
+        if (statusBannerText == null) return;
+
+        statusBannerText.text = string.Empty;
+        statusBannerText.gameObject.SetActive(false);
+    }
+
+    private string ResolveSceneName(string rawSceneName)
+    {
+        if (string.IsNullOrWhiteSpace(rawSceneName)) return string.Empty;
+        return rawSceneName.EndsWith(".unity")
+            ? rawSceneName.Substring(0, rawSceneName.Length - 6)
+            : rawSceneName;
+    }
+
     private IEnumerator LoadSceneRoutine(string sceneName)
     {
+        if (string.IsNullOrEmpty(sceneName)) yield break;
+
         if (sceneLoadDelay > 0f)
         {
-            yield return new WaitForSeconds(sceneLoadDelay);
+            yield return new WaitForSecondsRealtime(sceneLoadDelay);
         }
 
         SceneManager.LoadScene(sceneName);
@@ -197,6 +259,7 @@ public class LightOreGameManager : MonoBehaviour
 
         return closest;
     }
+
     public void BoostAllLivingLimensLight(float amount = 30f)
     {
         if (amount <= 0f) return;

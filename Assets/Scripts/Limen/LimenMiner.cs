@@ -94,6 +94,14 @@ public class LimenMiner : MonoBehaviour
     private float queuedVertVel = 0f;
     private bool hasQueuedMoveCommand = false;
 
+    public float CurrentLightLife => currentLightLife;
+    public float MaxLightLife => maxLightLife;
+
+    // 0 = full/satisfied, 1 = completely hungry (0 light life remaining)
+    public float HungerNormalized => maxLightLife > 0f
+        ? 1f - Mathf.Clamp01(currentLightLife / maxLightLife)
+        : 1f;
+
     void Awake()
     {
         rb = GetComponent<Rigidbody>();
