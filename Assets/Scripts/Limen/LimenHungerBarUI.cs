@@ -14,9 +14,9 @@ public class LimenHungerBarUI : MonoBehaviour
     [Range(0f, 1f)]
     public float hideThreshold = 0.02f;
 
-    [Header("Fill Colors")]
-    public Color satisfiedColor = new Color(0.25f, 0.9f, 0.45f);
-    public Color hungryColor = new Color(1f, 0.25f, 0.25f);
+    [Header("Fill Colors (Full Light -> Low Light)")]
+    public Color fullLightColor = new Color(0.25f, 0.9f, 0.45f);
+    public Color lowLightColor = new Color(1f, 0.25f, 0.25f);
 
     private Canvas parentCanvas;
 
@@ -30,6 +30,10 @@ public class LimenHungerBarUI : MonoBehaviour
         if (targetCamera == null)
         {
             targetCamera = Camera.main;
+            if (targetCamera == null)
+            {
+                targetCamera = FindFirstObjectByType<Camera>();
+            }
         }
 
         parentCanvas = GetComponentInParent<Canvas>();
@@ -47,6 +51,7 @@ public class LimenHungerBarUI : MonoBehaviour
         }
 
         float hunger = targetLimen.HungerNormalized;
+        float remainingLight = 1f - Mathf.Clamp01(hunger);
 
         if (hideWhenFull && parentCanvas != null)
         {
@@ -59,8 +64,8 @@ public class LimenHungerBarUI : MonoBehaviour
 
         if (fillImage != null)
         {
-            fillImage.fillAmount = hunger;
-            fillImage.color = Color.Lerp(satisfiedColor, hungryColor, hunger);
+            fillImage.fillAmount = remainingLight;
+            fillImage.color = Color.Lerp(lowLightColor, fullLightColor, remainingLight);
         }
 
         if (faceCamera)
@@ -68,6 +73,10 @@ public class LimenHungerBarUI : MonoBehaviour
             if (targetCamera == null)
             {
                 targetCamera = Camera.main;
+                if (targetCamera == null)
+                {
+                    targetCamera = FindFirstObjectByType<Camera>();
+                }
             }
 
             if (targetCamera != null)

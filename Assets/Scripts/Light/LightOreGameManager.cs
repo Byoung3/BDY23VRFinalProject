@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 public class LightOreGameManager : MonoBehaviour
 {
@@ -11,10 +12,18 @@ public class LightOreGameManager : MonoBehaviour
     [Header("Light Ore Inventory")]
     public int startingLightOre = 0;
     public TMP_Text lightOreText;
+    public List<TMP_Text> wristLightOreTexts = new List<TMP_Text>();
     public HandLightOreFeeder handOreFeeder;
 
-    [Header("Canvas Status Banner")]
+    [Header("Wrist Outcome Images (Hidden Until Win/Lose)")]
+    public List<Image> wristEndOutcomeImages = new List<Image>();
+    public List<Image> wristWinImages = new List<Image>();
+    public List<Image> wristLoseImages = new List<Image>();
+    public bool tintWristOutcomeImages = true;
+
+    [Header("Canvas Status Banner (Wrists + Front Canvas)")]
     public TMP_Text statusBannerText;
+    public List<TMP_Text> extraBannerTexts = new List<TMP_Text>();
     public float bannerDisplayDuration = 2f;
     public string winBannerMessage = "You Win!";
     public string gameOverBannerMessage = "Game Over!";
@@ -51,16 +60,8 @@ public class LightOreGameManager : MonoBehaviour
         IsGameOver = false;
         HasWon = false;
 
-        if (gameOverPanel != null)
-        {
-            gameOverPanel.SetActive(false);
-        }
-
-        if (winPanel != null)
-        {
-            winPanel.SetActive(false);
-        }
-
+        SetEndPanelsActive(showWin: false, showGameOver: false);
+        SetWristOutcomeImages(showWin: false, showGameOver: false);
         ClearStatusBanner();
 
         if (handOreFeeder == null)
@@ -130,17 +131,15 @@ public class LightOreGameManager : MonoBehaviour
         if (IsGameEnded) return;
 
         HasWon = true;
+        IsGameOver = false;
 
         if (VoxelSelectionQueue.Instance != null)
         {
             VoxelSelectionQueue.Instance.ClearAllSelections();
         }
 
-        if (winPanel != null)
-        {
-            winPanel.SetActive(true);
-        }
-
+        SetEndPanelsActive(showWin: true, showGameOver: false);
+        SetWristOutcomeImages(showWin: true, showGameOver: false);
         ShowStatusBanner(winBannerMessage, winBannerColor);
 
         if (!string.IsNullOrEmpty(winSceneName))
@@ -156,17 +155,15 @@ public class LightOreGameManager : MonoBehaviour
         if (IsGameEnded) return;
 
         IsGameOver = true;
+        HasWon = false;
 
         if (VoxelSelectionQueue.Instance != null)
         {
             VoxelSelectionQueue.Instance.ClearAllSelections();
         }
 
-        if (gameOverPanel != null)
-        {
-            gameOverPanel.SetActive(true);
-        }
-
+        SetEndPanelsActive(showWin: false, showGameOver: true);
+        SetWristOutcomeImages(showWin: false, showGameOver: true);
         ShowStatusBanner(gameOverBannerMessage, gameOverBannerColor);
 
         if (!string.IsNullOrEmpty(endingSceneName))
@@ -177,9 +174,50 @@ public class LightOreGameManager : MonoBehaviour
         Debug.Log("All Limens have died. Game Over!");
     }
 
+    private void SetEndPanelsActive(bool showWin, bool showGameOver)
+    {
+        if (winPanel != null)
+        {
+            winPanel.SetActive(showWin);
+        }
+
+        if (gameOverPanel != null)
+        {
+            gameOverPanel.SetActive(showGameOver);
+        }
+    }
+
+    private void SetWristOutcomeImages(bool showWin, bool showGameOver)
+    {
+        bool anyOutcome = showWin || showGameOver;
+        Color outcomeColor = showWin ? winBannerColor : gameOverBannerColor;
+
+        SetImageListState(wristEndOutcomeImages, anyOutcome, tintWristOutcomeImages, outcomeColor);
+        SetImageListState(wristWinImages, showWin, false, Color.white);
+        SetImageListState(wristLoseImages, showGameOver, false, Color.white);
+    }
+
+    private void SetImageListState(List<Image> images, bool active, bool applyTint, Color tintColor)
+    {
+        if (images == null) return;
+
+        for (int i = 0; i < images.Count; i++)
+        {
+            Image img = images[i];
+            if (img == null) continue;
+
+            if (active && applyTint)
+            {
+                img.color = tintColor;
+            }
+
+            img.gameObject.SetActive(active);
+        }
+    }
+
     private void ShowStatusBanner(string message, Color color)
     {
-        if (statusBannerText == null) return;
+        if (!HasAnyBannerText()) return;
 
         if (statusBannerCoroutine != null)
         {
@@ -191,9 +229,7 @@ public class LightOreGameManager : MonoBehaviour
 
     private IEnumerator StatusBannerRoutine(string message, Color color)
     {
-        statusBannerText.gameObject.SetActive(true);
-        statusBannerText.text = message;
-        statusBannerText.color = color;
+        SetBannerState(true, message, color);
 
         if (bannerDisplayDuration > 0f)
         {
@@ -206,10 +242,36 @@ public class LightOreGameManager : MonoBehaviour
 
     private void ClearStatusBanner()
     {
-        if (statusBannerText == null) return;
+        SetBannerState(false, string.Empty, Color.white);
+    }
 
-        statusBannerText.text = string.Empty;
-        statusBannerText.gameObject.SetActive(false);
+    private bool HasAnyBannerText()
+    {
+        if (statusBannerText != null) return true;
+        for (int i = 0; i < extraBannerTexts.Count; i++)
+        {
+            if (extraBannerTexts[i] != null) return true;
+        }
+        return false;
+    }
+
+    private void SetBannerState(bool active, string message, Color color)
+    {
+        if (statusBannerText != null)
+        {
+            statusBannerText.text = message;
+            statusBannerText.color = color;
+            statusBannerText.gameObject.SetActive(active);
+        }
+
+        for (int i = 0; i < extraBannerTexts.Count; i++)
+        {
+            TMP_Text label = extraBannerTexts[i];
+            if (label == null) continue;
+            label.text = message;
+            label.color = color;
+            label.gameObject.SetActive(active);
+        }
     }
 
     private string ResolveSceneName(string rawSceneName)
@@ -234,9 +296,19 @@ public class LightOreGameManager : MonoBehaviour
 
     private void UpdateUI()
     {
+        string formatted = $"Light Ore: {LightOreCount}";
+
         if (lightOreText != null)
         {
-            lightOreText.text = $"Light Ore: {LightOreCount}";
+            lightOreText.text = formatted;
+        }
+
+        for (int i = 0; i < wristLightOreTexts.Count; i++)
+        {
+            if (wristLightOreTexts[i] != null)
+            {
+                wristLightOreTexts[i].text = formatted;
+            }
         }
     }
 

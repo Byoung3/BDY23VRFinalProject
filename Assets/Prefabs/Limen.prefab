@@ -60,7 +60,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
   m_Color: {r: 0, g: 0, b: 0, a: 1}
-  m_RaycastTarget: 1
+  m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
   m_OnCullStateChanged:
@@ -595,8 +595,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c55e32c1da4f2d14387533f0e375fc15, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LimenHungerBarUI
-  targetLimen: {fileID: 0}
-  fillImage: {fileID: 0}
+  targetLimen: {fileID: 5912858480614801866}
+  fillImage: {fileID: 8054815265253302961}
   targetCamera: {fileID: 0}
   faceCamera: 1
   hideWhenFull: 0

@@ -13,9 +13,18 @@ public class UpgradeManager : MonoBehaviour
     public float miningSpeedBonusPerLevel = 0.15f;
     public int extraOrePerLevel = 1;
 
+    [Header("Movement Speed Scaling")]
+    public float baseMovementSpeed = 3.6f;
+    public float movementSpeedBonusPerLevel = 0.1f;
+
     [Header("Upgrade UI")]
     public TMP_Text miningSpeedUpgradeText;
     public TMP_Text oreYieldUpgradeText;
+
+    [Header("Wrist UI (Assign Left & Right Wrist TMP_Text)")]
+    public List<TMP_Text> wristMiningLevelTexts = new List<TMP_Text>();
+    public List<TMP_Text> wristMiningSpeedLevelTexts = new List<TMP_Text>();
+    public List<TMP_Text> wristMoveSpeedLevelTexts = new List<TMP_Text>();
 
     [Header("Ghost Spawner & Scaling")]
     public GameObject ghostPrefab;
@@ -43,8 +52,12 @@ public class UpgradeManager : MonoBehaviour
     private bool initialDelayCompleted = false;
 
     public int TotalUpgradeLevel => miningSpeedLevel + oreYieldLevel;
+    public int OreMiningLevel => 1 + oreYieldLevel;
+    public int MiningSpeedDisplayLevel => 1 + miningSpeedLevel;
+    public int MoveSpeedDisplayLevel => 1 + TotalUpgradeLevel;
     public int LightOreYieldPerMine => 1 + (oreYieldLevel * extraOrePerLevel);
     public float CurrentMiningSpeedMultiplier => 1f + (miningSpeedLevel * miningSpeedBonusPerLevel);
+    public float CurrentMovementSpeed => baseMovementSpeed * (1f + (TotalUpgradeLevel * movementSpeedBonusPerLevel));
     public float CurrentGhostSpeedMultiplier => 1f + (TotalUpgradeLevel * ghostSpeedMultiplierPerLevel);
 
     void Awake()
@@ -261,6 +274,22 @@ public class UpgradeManager : MonoBehaviour
         if (oreYieldUpgradeText != null)
         {
             oreYieldUpgradeText.text = FormatUpgradeLabel("Ore Yield", oreYieldLevel, cap);
+        }
+
+        SetAllTexts(wristMiningLevelTexts, $"Ore Mining Lvl: {OreMiningLevel}");
+        SetAllTexts(wristMiningSpeedLevelTexts, $"Mining Speed Lvl: {MiningSpeedDisplayLevel}");
+        SetAllTexts(wristMoveSpeedLevelTexts, $"Move Speed Lvl: {MoveSpeedDisplayLevel}");
+    }
+
+    private void SetAllTexts(List<TMP_Text> targets, string value)
+    {
+        if (targets == null) return;
+        for (int i = 0; i < targets.Count; i++)
+        {
+            if (targets[i] != null)
+            {
+                targets[i].text = value;
+            }
         }
     }
 
