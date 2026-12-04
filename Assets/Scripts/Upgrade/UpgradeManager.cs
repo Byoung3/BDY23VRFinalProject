@@ -86,6 +86,7 @@ public class UpgradeManager : MonoBehaviour
 
     void Update()
     {
+        if (PauseSaveLoadManager.Instance != null && PauseSaveLoadManager.Instance.IsPaused) return;
         if (ghostPrefab == null) return;
         if (LightOreGameManager.Instance != null && LightOreGameManager.Instance.IsGameEnded) return;
 
@@ -298,5 +299,13 @@ public class UpgradeManager : MonoBehaviour
         if (baseDuration <= 0f) return baseDuration;
         float multiplier = Mathf.Max(0.1f, CurrentMiningSpeedMultiplier);
         return baseDuration / multiplier;
+    }
+    public void ApplyLoadedUpgrades(int speedLvl, int yieldLvl)
+    {
+        miningSpeedLevel = speedLvl;
+        oreYieldLevel = yieldLvl;
+        ClampUpgradeLevels();
+        RefreshUI();
+        ApplyGhostScaling();
     }
 }

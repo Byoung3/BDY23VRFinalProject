@@ -344,4 +344,10 @@ public class LightOreGameManager : MonoBehaviour
             }
         }
     }
+    public void SetLightOreCount(int newAmount)
+    {
+        LightOreCount = Mathf.Max(0, newAmount);
+        UpdateUI();
+        SyncHandOreVisual();
+    }
 }

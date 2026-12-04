@@ -324,6 +324,20 @@ public class LimenMiner : MonoBehaviour
         return true;
     }
 
+    public void SetHungerNormalized(float hungerNormalized)
+    {
+        if (IsDead) return;
+
+        float remaining = 1f - Mathf.Clamp01(hungerNormalized);
+        currentLightLife = Mathf.Max(0f, remaining * maxLightLife);
+        UpdateLightVisuals();
+
+        if (currentLightLife <= 0f)
+        {
+            Die();
+        }
+    }
+
     private void UpdateLightVisuals()
     {
         if (limenLight == null) return;

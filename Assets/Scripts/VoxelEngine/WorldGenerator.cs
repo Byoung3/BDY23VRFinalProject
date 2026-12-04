@@ -43,7 +43,10 @@ public class WorldGenerator : MonoBehaviour
 
     public int ActiveSeed { get; private set; }
     public Vector3 NoiseOffset { get; private set; }
+
     private ChunkController[,,] chunks;
+    private BlockType[,,][,,] initialGeneratedMaps;
+    private GameSaveData activeLoadData;
 
     public static WorldGenerator Instance { get; private set; }
 
@@ -56,8 +59,14 @@ public class WorldGenerator : MonoBehaviour
         }
         Instance = this;
 
-        // Apply menu selection before Start() spawns chunks or calculates world bounds
-        if (WorldSizeSelection.HasSelection)
+        if (PauseSaveLoadManager.PendingLoadData != null)
+        {
+            activeLoadData = PauseSaveLoadManager.PendingLoadData;
+            worldSizeX = Mathf.Max(1, activeLoadData.worldSizeX);
+            worldSizeZ = Mathf.Max(1, activeLoadData.worldSizeZ);
+            WorldSizeSelection.SetWorldSize(worldSizeX, worldSizeZ);
+        }
+        else if (WorldSizeSelection.HasSelection)
         {
             worldSizeX = Mathf.Max(1, WorldSizeSelection.SelectedSizeX);
             worldSizeZ = Mathf.Max(1, WorldSizeSelection.SelectedSizeZ);
@@ -73,19 +82,52 @@ public class WorldGenerator : MonoBehaviour
         }
 
         chunks = new ChunkController[worldSizeX, 1, worldSizeZ];
+        initialGeneratedMaps = new BlockType[worldSizeX, 1, worldSizeZ][,,];
 
         InitializeSeed();
         GenerateWorld();
         SpawnHiddenUpgradePerChunk();
         CarveCenterChamberAndSpawnPrefab();
+        SnapshotInitialMaps();
+        ApplySavedBlockEdits();
         SpawnCenterChamberTestItems();
         SpawnTrophyInPocket();
         PositionVRPlayer();
+
+        if (activeLoadData != null)
+        {
+            if (PauseSaveLoadManager.Instance != null)
+            {
+                PauseSaveLoadManager.Instance.ApplyLoadedDataInCurrentScene(activeLoadData);
+            }
+            else
+            {
+                ApplyLoadedLimens(activeLoadData.limens);
+            }
+
+            if (PauseSaveLoadManager.PendingLoadData == activeLoadData)
+            {
+                PauseSaveLoadManager.PendingLoadData = null;
+            }
+            activeLoadData = null;
+        }
     }
 
     void InitializeSeed()
     {
-        if (randomizeSeedOnStart)
+        if (activeLoadData != null && activeLoadData.hasExplicitSeed)
+        {
+            ActiveSeed = activeLoadData.seed;
+            Random.InitState(ActiveSeed);
+            NoiseOffset = activeLoadData.noiseOffset;
+            Debug.Log($"Loaded World Seed: {ActiveSeed} | Noise Offset: {NoiseOffset}");
+            return;
+        }
+
+        bool forceNewMap = PauseSaveLoadManager.ForceNewWorldOnNextLoad;
+        PauseSaveLoadManager.ForceNewWorldOnNextLoad = false;
+
+        if (randomizeSeedOnStart || forceNewMap)
         {
             ActiveSeed = System.Guid.NewGuid().GetHashCode();
         }
@@ -230,6 +272,131 @@ public class WorldGenerator : MonoBehaviour
                         }
                     }
                 }
+            }
+        }
+    }
+
+    private void SnapshotInitialMaps()
+    {
+        if (chunks == null || initialGeneratedMaps == null) return;
+
+        for (int cx = 0; cx < worldSizeX; cx++)
+        {
+            for (int cz = 0; cz < worldSizeZ; cz++)
+            {
+                ChunkController chunk = chunks[cx, 0, cz];
+                if (chunk == null || chunk.Data == null) continue;
+
+                BlockType[,,] copy = new BlockType[ChunkData.Width, ChunkData.Height, ChunkData.Depth];
+                System.Array.Copy(chunk.Data.map, copy, chunk.Data.map.Length);
+                initialGeneratedMaps[cx, 0, cz] = copy;
+            }
+        }
+    }
+
+    private void ApplySavedBlockEdits()
+    {
+        if (activeLoadData == null || activeLoadData.blockEdits == null || chunks == null) return;
+
+        HashSet<ChunkController> dirtyChunks = new HashSet<ChunkController>();
+
+        for (int i = 0; i < activeLoadData.blockEdits.Count; i++)
+        {
+            BlockEditEntry edit = activeLoadData.blockEdits[i];
+            if (edit.chunkX < 0 || edit.chunkX >= worldSizeX ||
+                edit.chunkZ < 0 || edit.chunkZ >= worldSizeZ)
+                continue;
+
+            if (edit.localX < 0 || edit.localX >= ChunkData.Width ||
+                edit.localY < 0 || edit.localY >= ChunkData.Height ||
+                edit.localZ < 0 || edit.localZ >= ChunkData.Depth)
+                continue;
+
+            ChunkController chunk = chunks[edit.chunkX, 0, edit.chunkZ];
+            if (chunk == null || chunk.Data == null) continue;
+
+            chunk.Data.map[edit.localX, edit.localY, edit.localZ] = edit.blockType;
+            dirtyChunks.Add(chunk);
+        }
+
+        foreach (ChunkController dirty in dirtyChunks)
+        {
+            dirty.RebuildMesh();
+        }
+    }
+
+    public void CollectBlockEdits(List<BlockEditEntry> targetList)
+    {
+        if (targetList == null || chunks == null || initialGeneratedMaps == null) return;
+        targetList.Clear();
+
+        for (int cx = 0; cx < worldSizeX; cx++)
+        {
+            for (int cz = 0; cz < worldSizeZ; cz++)
+            {
+                ChunkController chunk = chunks[cx, 0, cz];
+                BlockType[,,] baseMap = initialGeneratedMaps[cx, 0, cz];
+                if (chunk == null || chunk.Data == null || baseMap == null) continue;
+
+                for (int x = 0; x < ChunkData.Width; x++)
+                {
+                    for (int y = 0; y < ChunkData.Height; y++)
+                    {
+                        for (int z = 0; z < ChunkData.Depth; z++)
+                        {
+                            BlockType current = chunk.Data.map[x, y, z];
+                            if (current != baseMap[x, y, z])
+                            {
+                                targetList.Add(new BlockEditEntry
+                                {
+                                    chunkX = cx,
+                                    chunkZ = cz,
+                                    localX = x,
+                                    localY = y,
+                                    localZ = z,
+                                    blockType = current
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    public void ApplyLoadedLimens(List<LimenSaveEntry> savedLimens)
+    {
+        if (savedLimens == null || savedLimens.Count == 0 || centerPrefab == null) return;
+
+        LimenMiner[] existingLimens = FindObjectsByType<LimenMiner>(FindObjectsSortMode.None);
+        for (int i = 0; i < existingLimens.Length; i++)
+        {
+            if (existingLimens[i] != null)
+            {
+                Destroy(existingLimens[i].gameObject);
+            }
+        }
+
+        for (int i = 0; i < savedLimens.Count; i++)
+        {
+            LimenSaveEntry entry = savedLimens[i];
+            GameObject spawned = Instantiate(centerPrefab, entry.position, transform.rotation, transform);
+            spawned.name = string.IsNullOrEmpty(entry.limenName) ? $"Limen_{i + 1}" : entry.limenName;
+            spawned.transform.localScale = Vector3.one;
+
+            Rigidbody rb = spawned.GetComponent<Rigidbody>();
+            if (rb != null)
+            {
+                rb.position = entry.position;
+                rb.rotation = transform.rotation;
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+            }
+
+            LimenMiner miner = spawned.GetComponent<LimenMiner>();
+            if (miner != null)
+            {
+                miner.SetHungerNormalized(entry.hungerNormalized);
             }
         }
     }
@@ -687,6 +854,7 @@ public class WorldGenerator : MonoBehaviour
             }
         }
     }
+
     public bool IsSolidGroundVoxel(int wx, int wy, int wz)
     {
         if (chunks == null) return false;
