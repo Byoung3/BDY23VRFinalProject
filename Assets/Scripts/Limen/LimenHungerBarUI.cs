@@ -6,6 +6,8 @@ public class LimenHungerBarUI : MonoBehaviour
     [Header("References")]
     public LimenMiner targetLimen;
     public Image fillImage;
+    public RectTransform backgroundRect;
+    public RectTransform fillRect;
     public Camera targetCamera;
 
     [Header("Behavior")]
@@ -19,12 +21,21 @@ public class LimenHungerBarUI : MonoBehaviour
     public Color lowLightColor = new Color(1f, 0.25f, 0.25f);
 
     private Canvas parentCanvas;
+    private Vector3 baseBackgroundScale;
+    private Vector3 baseFillScale;
+    private float currentWidthMultiplier = 1f;
+    private bool hasBaseScales = false;
 
     void Awake()
     {
         if (targetLimen == null)
         {
             targetLimen = GetComponentInParent<LimenMiner>();
+        }
+
+        if (fillRect == null && fillImage != null)
+        {
+            fillRect = fillImage.rectTransform;
         }
 
         if (targetCamera == null)
@@ -37,6 +48,49 @@ public class LimenHungerBarUI : MonoBehaviour
         }
 
         parentCanvas = GetComponentInParent<Canvas>();
+        CacheBaseScales();
+        ApplyWidthMultiplier(currentWidthMultiplier);
+    }
+
+    private void CacheBaseScales()
+    {
+        if (hasBaseScales) return;
+
+        if (backgroundRect != null)
+        {
+            baseBackgroundScale = backgroundRect.localScale;
+        }
+
+        if (fillRect != null)
+        {
+            baseFillScale = fillRect.localScale;
+        }
+
+        hasBaseScales = true;
+    }
+
+    public void ApplyContinuousWidthBoost(float multiplier)
+    {
+        CacheBaseScales();
+        currentWidthMultiplier *= Mathf.Max(1f, multiplier);
+        ApplyWidthMultiplier(currentWidthMultiplier);
+    }
+
+    private void ApplyWidthMultiplier(float multiplier)
+    {
+        if (backgroundRect != null)
+        {
+            Vector3 scale = baseBackgroundScale;
+            scale.x = baseBackgroundScale.x * multiplier;
+            backgroundRect.localScale = scale;
+        }
+
+        if (fillRect != null)
+        {
+            Vector3 scale = baseFillScale;
+            scale.x = baseFillScale.x * multiplier;
+            fillRect.localScale = scale;
+        }
     }
 
     void LateUpdate()
@@ -50,8 +104,8 @@ public class LimenHungerBarUI : MonoBehaviour
             return;
         }
 
-        float hunger = targetLimen.HungerNormalized;
-        float remainingLight = 1f - Mathf.Clamp01(hunger);
+        float lightRatio = Mathf.Clamp01(targetLimen.CurrentLightNormalized);
+        float hunger = 1f - lightRatio;
 
         if (hideWhenFull && parentCanvas != null)
         {
@@ -64,8 +118,8 @@ public class LimenHungerBarUI : MonoBehaviour
 
         if (fillImage != null)
         {
-            fillImage.fillAmount = remainingLight;
-            fillImage.color = Color.Lerp(lowLightColor, fullLightColor, remainingLight);
+            fillImage.fillAmount = lightRatio;
+            fillImage.color = Color.Lerp(lowLightColor, fullLightColor, lightRatio);
         }
 
         if (faceCamera)

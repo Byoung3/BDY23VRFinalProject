@@ -3,8 +3,12 @@ using UnityEngine;
 [RequireComponent(typeof(Collider), typeof(Rigidbody))]
 public class GroundLightBoostPickup : MonoBehaviour
 {
-    [Header("Light Boost")]
-    public float lightBoostAmount = 30f;
+    [Header("Continuous Limen Light Boost")]
+    public float maxLightIncrease = 20f;
+    public float currentLightIncrease = 20f;
+
+    [Header("Continuous UI Bar Width")]
+    [Min(1f)] public float barWidthMultiplier = 1.1667f;
 
     [Header("Ground Flight Movement")]
     public float moveSpeed = 3.5f;
@@ -124,9 +128,19 @@ public class GroundLightBoostPickup : MonoBehaviour
         if (collected) return false;
         collected = true;
 
-        if (LightOreGameManager.Instance != null)
+        LimenMiner[] limens = FindObjectsByType<LimenMiner>(FindObjectsSortMode.None);
+        for (int i = 0; i < limens.Length; i++)
         {
-            LightOreGameManager.Instance.BoostAllLivingLimensLight(lightBoostAmount);
+            LimenMiner limen = limens[i];
+            if (limen == null || limen.IsDead) continue;
+
+            limen.ApplyContinuousLightBoost(maxLightIncrease, currentLightIncrease);
+
+            LimenHungerBarUI barUI = limen.GetComponentInChildren<LimenHungerBarUI>(true);
+            if (barUI != null)
+            {
+                barUI.ApplyContinuousWidthBoost(barWidthMultiplier);
+            }
         }
 
         if (AudioManager.Instance != null)

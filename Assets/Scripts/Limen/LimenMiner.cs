@@ -96,11 +96,12 @@ public class LimenMiner : MonoBehaviour
 
     public float CurrentLightLife => currentLightLife;
     public float MaxLightLife => maxLightLife;
+    public float CurrentLightNormalized => maxLightLife > 0f
+        ? Mathf.Clamp01(currentLightLife / maxLightLife)
+        : 0f;
 
     // 0 = full/satisfied, 1 = completely hungry (0 light life remaining)
-    public float HungerNormalized => maxLightLife > 0f
-        ? 1f - Mathf.Clamp01(currentLightLife / maxLightLife)
-        : 1f;
+    public float HungerNormalized => 1f - CurrentLightNormalized;
 
     void Awake()
     {
@@ -931,12 +932,29 @@ public class LimenMiner : MonoBehaviour
         }
     }
 
+    public void ApplyContinuousLightBoost(float maxLightDelta, float currentLightDelta)
+    {
+        if (IsDead) return;
+
+        if (maxLightDelta > 0f)
+        {
+            maxLightLife += maxLightDelta;
+        }
+
+        if (currentLightDelta > 0f)
+        {
+            currentLightLife = Mathf.Clamp(currentLightLife + currentLightDelta, 0f, maxLightLife);
+        }
+        else
+        {
+            currentLightLife = Mathf.Clamp(currentLightLife, 0f, maxLightLife);
+        }
+
+        UpdateLightVisuals();
+    }
+
     public void BoostMaxAndCurrentLight(float amount = 30f)
     {
-        if (IsDead || amount <= 0f) return;
-
-        maxLightLife += amount;
-        currentLightLife = Mathf.Clamp(currentLightLife + amount, 0f, maxLightLife);
-        UpdateLightVisuals();
+        ApplyContinuousLightBoost(amount, amount);
     }
 }
