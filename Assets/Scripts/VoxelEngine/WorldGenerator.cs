@@ -163,17 +163,25 @@ public class WorldGenerator : MonoBehaviour
     {
         int globalOffsetX = chunkX * ChunkData.Width;
         int globalOffsetZ = chunkZ * ChunkData.Depth;
+        int totalWorldWidth = worldSizeX * ChunkData.Width;
+        int totalWorldDepth = worldSizeZ * ChunkData.Depth;
 
         for (int x = 0; x < ChunkData.Width; x++)
         {
+            int worldX = globalOffsetX + x;
+            bool isWorldBorderX = (worldX == 0 || worldX == totalWorldWidth - 1);
+
             for (int z = 0; z < ChunkData.Depth; z++)
             {
-                float sampleX = x + globalOffsetX + NoiseOffset.x;
-                float sampleZ = z + globalOffsetZ + NoiseOffset.z;
+                int worldZ = globalOffsetZ + z;
+                bool isWorldBorderZ = (worldZ == 0 || worldZ == totalWorldDepth - 1);
+
+                float sampleX = worldX + NoiseOffset.x;
+                float sampleZ = worldZ + NoiseOffset.z;
 
                 for (int y = 0; y < ChunkData.Height; y++)
                 {
-                    if (y == 0 || y == ChunkData.Height - 1)
+                    if (y == 0 || y == ChunkData.Height - 1 || isWorldBorderX || isWorldBorderZ)
                     {
                         data.map[x, y, z] = BlockType.Bedrock;
                         continue;

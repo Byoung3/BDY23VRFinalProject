@@ -599,10 +599,10 @@ MonoBehaviour:
   fillImage: {fileID: 8054815265253302961}
   targetCamera: {fileID: 0}
   faceCamera: 1
-  hideWhenFull: 0
-  hideThreshold: 0.02
-  satisfiedColor: {r: 0.25, g: 0.9, b: 0.45, a: 1}
-  hungryColor: {r: 1, g: 0.25, b: 0.25, a: 1}
+  hideWhenFull: 1
+  hideThreshold: 0.1
+  fullLightColor: {r: 0.25, g: 0.9, b: 0.45, a: 1}
+  lowLightColor: {r: 1, g: 0.25, b: 0.25, a: 1}
 --- !u!1 &9169302660193588677
 GameObject:
   m_ObjectHideFlags: 0

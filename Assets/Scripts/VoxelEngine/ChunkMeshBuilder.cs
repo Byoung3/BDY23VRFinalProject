@@ -146,10 +146,18 @@ public class ChunkMeshBuilder
             return IsOpenSpace(chunk.map[nx, ny, nz]);
         }
 
-        if (nz >= ChunkData.Depth && north != null) return IsOpenSpace(north.Data.map[nx, ny, 0]);
-        if (nz < 0 && south != null) return IsOpenSpace(south.Data.map[nx, ny, ChunkData.Depth - 1]);
-        if (nx >= ChunkData.Width && east != null) return IsOpenSpace(east.Data.map[0, ny, nz]);
-        if (nx < 0 && west != null) return IsOpenSpace(west.Data.map[ChunkData.Width - 1, ny, nz]);
+        // Keep outer world side faces when there is no neighboring chunk
+        if (nz >= ChunkData.Depth)
+            return north == null || IsOpenSpace(north.Data.map[nx, ny, 0]);
+
+        if (nz < 0)
+            return south == null || IsOpenSpace(south.Data.map[nx, ny, ChunkData.Depth - 1]);
+
+        if (nx >= ChunkData.Width)
+            return east == null || IsOpenSpace(east.Data.map[0, ny, nz]);
+
+        if (nx < 0)
+            return west == null || IsOpenSpace(west.Data.map[ChunkData.Width - 1, ny, nz]);
 
         return true;
     }
