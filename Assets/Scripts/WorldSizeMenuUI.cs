@@ -27,6 +27,10 @@ public class WorldSizeMenuUI : MonoBehaviour
     public Button mediumButton;
     public Button largeButton;
 
+    [Header("Unified Font")]
+    public TMP_FontAsset sharedFont;
+    public bool applySharedFont = true;
+
     void Start()
     {
         if (smallButton != null && presets.Length > 0)
@@ -50,7 +54,47 @@ public class WorldSizeMenuUI : MonoBehaviour
             sizeDropdown.onValueChanged.AddListener(SelectPresetIndex);
         }
 
+        if (applySharedFont)
+        {
+            ApplySharedFont();
+        }
+
         SyncUIFromCurrentSelection();
+    }
+
+    public void ApplySharedFont()
+    {
+        TMP_FontAsset resolvedFont = sharedFont;
+
+        if (resolvedFont == null && sizeDropdown != null && sizeDropdown.captionText != null)
+        {
+            resolvedFont = sizeDropdown.captionText.font;
+        }
+
+        if (resolvedFont == null && selectedSizeLabel != null)
+        {
+            resolvedFont = selectedSizeLabel.font;
+        }
+
+        if (resolvedFont == null) return;
+
+        if (selectedSizeLabel != null)
+        {
+            selectedSizeLabel.font = resolvedFont;
+        }
+
+        if (sizeDropdown != null)
+        {
+            if (sizeDropdown.captionText != null)
+            {
+                sizeDropdown.captionText.font = resolvedFont;
+            }
+
+            if (sizeDropdown.itemText != null)
+            {
+                sizeDropdown.itemText.font = resolvedFont;
+            }
+        }
     }
 
     public void SelectPresetIndex(int index)
