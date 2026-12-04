@@ -278,7 +278,7 @@ MonoBehaviour:
   trophyPrefab: {fileID: 30427260164093571, guid: 414e8da994305fe45ba3b91f7781c519, type: 3}
   chunkUpgradePrefab: {fileID: 849853751534697904, guid: 05d2482ebe2a12b44be60e1dd64161df, type: 3}
   excludedCenterChunkRadius: 2
-  spawnTestItemsInCenterChamber: 1
+  spawnTestItemsInCenterChamber: 0
   testUpgradeOffset: {x: -2, y: 0, z: 1}
   testTrophyOffset: {x: 2, y: 0, z: 1}
   randomizeSeedOnStart: 1
