@@ -3,7 +3,6 @@ VR cave game
 How to Play:
  - Mine ore and feed it to limens to keep them healhy
  - Without ore they die
- - The more red and dim their lights are they are, the less healthy
  - Stop Ghosts from touching limens. They hurt the limens by decreasing their light.
  - Grab white fairies to increase max health on every limen
  - If all limens die, you lose!
