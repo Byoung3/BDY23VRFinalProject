@@ -3,7 +3,6 @@ VR cave game
 How to Play:
  - Mine ore and feed it to limens to keep them healhy
  - Without ore they die
- - The more red and dim their lights are they are, the less healthy
  - Stop Ghosts from touching limens. They hurt the limens by decreasing their light.
  - Grab white fairies to increase max health on every limen
  - If all limens die, you lose!
@@ -38,3 +37,5 @@ https://assetstore.unity.com/packages/2d/textures-materials/stone/stylized-rock-
 https://assetstore.unity.com/packages/2d/textures-materials/25-free-stylized-textures-grass-ground-floors-walls-more-241895
 https://assetstore.unity.com/packages/2d/textures-materials/free-stylized-textures-rpg-environment-204187
 https://assetstore.unity.com/packages/2d/textures-materials/free-stylized-textures-204742
+
+https://www.mixamo.com/#/
