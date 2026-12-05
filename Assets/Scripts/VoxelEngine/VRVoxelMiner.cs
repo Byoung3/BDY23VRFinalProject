@@ -52,25 +52,52 @@ public class VRVoxelMiner : MonoBehaviour
         }
     }
 
-    void Update()
+    private bool IsPausedOrLocked()
     {
+        if (Time.timeScale == 0f)
+        {
+            return true;
+        }
+
+        if (PauseSaveLoadManager.Instance != null && PauseSaveLoadManager.Instance.IsPaused)
+        {
+            return true;
+        }
+
         if (LightOreGameManager.Instance != null && LightOreGameManager.Instance.IsGameEnded)
         {
-            SetRayVisible(false);
-            if (hoverCursor != null && hoverCursor.gameObject.activeSelf)
-            {
-                hoverCursor.gameObject.SetActive(false);
-            }
-            return;
+            return true;
         }
 
         if (oreFeeder != null && oreFeeder.IsHoldingOre)
         {
-            SetRayVisible(false);
-            if (hoverCursor != null && hoverCursor.gameObject.activeSelf)
-            {
-                hoverCursor.gameObject.SetActive(false);
-            }
+            return true;
+        }
+
+        return false;
+    }
+
+    private void ClearHoverState()
+    {
+        hasValidTarget = false;
+        hoveredChunk = null;
+        hoveredVoxelCoords = Vector3Int.zero;
+        hoveredVoxelWorldCenter = Vector3.zero;
+        hoveredVoxelRotation = Quaternion.identity;
+
+        SetRayVisible(false);
+
+        if (hoverCursor != null && hoverCursor.gameObject.activeSelf)
+        {
+            hoverCursor.gameObject.SetActive(false);
+        }
+    }
+
+    void Update()
+    {
+        if (IsPausedOrLocked())
+        {
+            ClearHoverState();
             return;
         }
 

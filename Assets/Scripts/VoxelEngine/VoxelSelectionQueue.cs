@@ -39,6 +39,11 @@ public class VoxelSelectionQueue : MonoBehaviour
         Instance = this;
     }
 
+    private bool IsGamePaused()
+    {
+        return Time.timeScale == 0f || (PauseSaveLoadManager.Instance != null && PauseSaveLoadManager.Instance.IsPaused);
+    }
+
     private bool IsWithinBounds(Vector3Int coords)
     {
         return coords.x >= 0 && coords.x < ChunkData.Width &&
@@ -61,6 +66,7 @@ public class VoxelSelectionQueue : MonoBehaviour
 
     public void SelectVoxel(ChunkController chunk, Vector3Int coords, Vector3 worldCenter)
     {
+        if (IsGamePaused()) return;
         if (chunk == null || chunk.Data == null || !IsWithinBounds(coords)) return;
 
         BlockType type = chunk.Data.map[coords.x, coords.y, coords.z];
@@ -85,6 +91,8 @@ public class VoxelSelectionQueue : MonoBehaviour
 
     public void DeselectVoxel(ChunkController chunk, Vector3Int coords)
     {
+        if (IsGamePaused()) return;
+
         for (int i = selectedVoxels.Count - 1; i >= 0; i--)
         {
             SelectedVoxel item = selectedVoxels[i];

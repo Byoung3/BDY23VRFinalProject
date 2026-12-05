@@ -37,6 +37,8 @@ public class PauseSaveLoadManager : MonoBehaviour
 
     [Header("Controller Pause Input")]
     public bool enableControllerPause = true;
+    [Tooltip("Optional Input Action reference/binding chosen in the Inspector. If assigned, this is used instead of the enum fallback.")]
+    public InputActionProperty pauseAction;
     public ControllerPauseButton controllerPauseButton = ControllerPauseButton.MenuButton;
     [Tooltip("Prevents accidental double-toggles across frames.")]
     public float controllerInputCooldown = 0.25f;
@@ -59,6 +61,7 @@ public class PauseSaveLoadManager : MonoBehaviour
     public bool IsPaused { get; private set; }
 
     private bool wasPausePressedLastFrame = false;
+    private string lastPauseFallbackReason = string.Empty;
     private float pauseCooldownTimer = 0f;
 
     public string GetSlotFilePath(int slotIndex)
@@ -79,6 +82,22 @@ public class PauseSaveLoadManager : MonoBehaviour
 
         Instance = this;
         SetPauseUIActive(false);
+    }
+
+    void OnEnable()
+    {
+        if (pauseAction.action != null)
+        {
+            pauseAction.action.Enable();
+        }
+    }
+
+    void OnDisable()
+    {
+        if (pauseAction.action != null)
+        {
+            pauseAction.action.Disable();
+        }
     }
 
     void OnDestroy()
@@ -114,6 +133,28 @@ public class PauseSaveLoadManager : MonoBehaviour
 
     private bool IsControllerPauseButtonPressed()
     {
+        InputAction action = pauseAction.action;
+        if (action == null)
+        {
+            LogFallbackReasonOnce("pauseAction.action is null; falling back to XRController search.");
+            return CheckFallbackControllerPauseButton();
+        }
+
+        if (!action.enabled)
+        {
+            string mapStatus = action.actionMap != null
+                ? $"actionMap '{action.actionMap.name}' enabled={action.actionMap.enabled}"
+                : "actionMap is null";
+            LogFallbackReasonOnce($"pauseAction '{action.name}' is disabled ({mapStatus}); falling back to XRController search.");
+            return CheckFallbackControllerPauseButton();
+        }
+
+        lastPauseFallbackReason = string.Empty;
+        return action.IsPressed();
+    }
+
+    private bool CheckFallbackControllerPauseButton()
+    {
         var devices = InputSystem.devices;
         for (int i = 0; i < devices.Count; i++)
         {
@@ -132,6 +173,13 @@ public class PauseSaveLoadManager : MonoBehaviour
         }
 
         return false;
+    }
+
+    private void LogFallbackReasonOnce(string reason)
+    {
+        if (lastPauseFallbackReason == reason) return;
+        lastPauseFallbackReason = reason;
+        Debug.LogWarning($"[PauseSaveLoadManager] {reason}", this);
     }
 
     private ButtonControl FindPauseControl(InputDevice device, ControllerPauseButton buttonType)

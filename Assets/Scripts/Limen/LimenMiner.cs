@@ -16,6 +16,8 @@ public class LimenMiner : MonoBehaviour
     public float turnSpeed = 720f;
     public float standOffDistance = 1.55f;
     public float aboveBlockReachBonus = 1.1f;
+    [Tooltip("Extra reach allowance when climbing on a wall below/beside a target block.")]
+    public float wallClimbMiningReachBonus = 0.65f;
     public float pollInterval = 0.15f;
     public float maxChaseTime = 12f;
     [Tooltip("Max seconds spent continuously climbing before breaking out of climb mode.")]
@@ -528,19 +530,23 @@ public class LimenMiner : MonoBehaviour
         return true;
     }
 
-    private bool IsWithinMiningRange(Vector3 targetWorldPos)
+    private bool IsWithinMiningRange(Vector3 targetWorldPos, bool isClimbing = false)
     {
         Vector3 toBlock = targetWorldPos - transform.position;
         float horizontalDist = new Vector3(toBlock.x, 0f, toBlock.z).magnitude;
         float verticalDiff = toBlock.y;
         float dist3D = toBlock.magnitude;
 
-        if (dist3D <= standOffDistance + aboveBlockReachBonus && Mathf.Abs(verticalDiff) <= 3.2f)
+        float reachBonus = aboveBlockReachBonus + (isClimbing ? wallClimbMiningReachBonus : 0f);
+        float maxVertDiff = isClimbing ? 3.6f : 3.2f;
+
+        if (dist3D <= standOffDistance + reachBonus && Mathf.Abs(verticalDiff) <= maxVertDiff)
         {
             return true;
         }
 
-        return horizontalDist <= standOffDistance + 0.5f && Mathf.Abs(verticalDiff) <= 2.6f;
+        return horizontalDist <= standOffDistance + 0.5f + (isClimbing ? wallClimbMiningReachBonus : 0f)
+               && Mathf.Abs(verticalDiff) <= (isClimbing ? 3.2f : 2.6f);
     }
 
     private void ResetDetourLock()
@@ -716,7 +722,7 @@ public class LimenMiner : MonoBehaviour
                 break;
             }
 
-            if (IsWithinMiningRange(target.worldCenter))
+            if (IsWithinMiningRange(target.worldCenter, isClimbing))
             {
                 reachedTarget = true;
                 break;
@@ -816,12 +822,13 @@ public class LimenMiner : MonoBehaviour
             }
         }
 
+        bool holdWallWhileMining = !IsDead && reachedTarget && isClimbing;
+
         ClearMoveCommand();
         ResetDetourLock();
         climbCommitTimer = 0f;
-        SetLocomotionState(false, false, false);
-        rb.useGravity = true;
-        rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
+        rb.useGravity = !holdWallWhileMining;
+        rb.linearVelocity = Vector3.zero;
         rb.angularVelocity = Vector3.zero;
 
         if (!IsDead && reachedTarget && target.chunk != null && target.chunk.Data != null)
@@ -850,6 +857,11 @@ public class LimenMiner : MonoBehaviour
                     {
                         canceled = true;
                         break;
+                    }
+
+                    if (holdWallWhileMining && rb != null)
+                    {
+                        rb.linearVelocity = Vector3.zero;
                     }
 
                     soundTimer -= Time.deltaTime;
@@ -926,6 +938,7 @@ public class LimenMiner : MonoBehaviour
             VoxelSelectionQueue.Instance.ReleaseClaim(target.chunk, target.coords);
         }
 
+        rb.useGravity = true;
         hasActiveTarget = false;
         SetLocomotionState(false, false, false);
         isBusy = false;
