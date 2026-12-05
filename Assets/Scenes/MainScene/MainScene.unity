@@ -132,6 +132,8 @@ GameObject:
   - component: {fileID: 9846276}
   - component: {fileID: 9846274}
   - component: {fileID: 9846279}
+  - component: {fileID: 9846281}
+  - component: {fileID: 9846280}
   m_Layer: 5
   m_Name: Paused
   m_TagString: Untagged
@@ -240,6 +242,42 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 4294967295
   m_RaycastTriggerInteraction: 1
+--- !u!114 &9846280
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9846273}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1645f71b15aabb24a946099caabce469, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VRPauseMenuHUD
+  targetCamera: {fileID: 979187977}
+  distanceFromCamera: 5
+  verticalOffset: 0
+  horizontalOffset: 0
+  followSpeed: 14
+  snapImmediately: 0
+  canvasScale: {x: 0.1, y: 0.1, z: 1}
+--- !u!114 &9846281
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9846273}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dc42784cf147c0c48a680349fa168899, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.GraphicRaycaster
+  m_IgnoreReversedGraphics: 1
+  m_BlockingObjects: 0
+  m_BlockingMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
 --- !u!1 &25033903
 GameObject:
   m_ObjectHideFlags: 0
