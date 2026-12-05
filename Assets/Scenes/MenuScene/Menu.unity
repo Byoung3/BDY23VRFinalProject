@@ -5392,8 +5392,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0c3e94d55f1b12749aa4e268e564fce1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PauseSaveLoadManager
-  enableControllerPause: 0
-  controllerPauseButton: 1
+  enableControllerPause: 1
+  controllerPauseButton: 0
   controllerInputCooldown: 0.25
   pausePanel: {fileID: 1720387886}
   pauseBannerTexts:

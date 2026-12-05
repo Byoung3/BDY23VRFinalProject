@@ -49,6 +49,7 @@ public class LimenMiner : MonoBehaviour
 
     [Header("Animation (Optional)")]
     public Animator animator;
+    public string walkingBoolParameter = "IsWalking";
     public string miningBoolParameter = "IsMining";
     public string climbingBoolParameter = "IsClimbing";
 
@@ -75,6 +76,8 @@ public class LimenMiner : MonoBehaviour
     private Collider col;
     private float pollTimer = 0f;
     private float hopTimer = 0f;
+    private int walkingBoolHash;
+    private bool hasWalkingParam = false;
     private int miningBoolHash;
     private bool hasMiningParam = false;
     private int climbingBoolHash;
@@ -128,28 +131,27 @@ public class LimenMiner : MonoBehaviour
             limenLight = GetComponentInChildren<Light>();
         }
 
-        if (animator != null && !string.IsNullOrEmpty(miningBoolParameter))
+        if (animator != null)
         {
             foreach (AnimatorControllerParameter param in animator.parameters)
             {
-                if (param.name == miningBoolParameter && param.type == AnimatorControllerParameterType.Bool)
+                if (param.type != AnimatorControllerParameterType.Bool)
+                    continue;
+
+                if (!string.IsNullOrEmpty(walkingBoolParameter) && param.name == walkingBoolParameter)
+                {
+                    walkingBoolHash = Animator.StringToHash(walkingBoolParameter);
+                    hasWalkingParam = true;
+                }
+                else if (!string.IsNullOrEmpty(miningBoolParameter) && param.name == miningBoolParameter)
                 {
                     miningBoolHash = Animator.StringToHash(miningBoolParameter);
                     hasMiningParam = true;
-                    break;
                 }
-            }
-        }
-
-        if (animator != null && !string.IsNullOrEmpty(climbingBoolParameter))
-        {
-            foreach (AnimatorControllerParameter param in animator.parameters)
-            {
-                if (param.name == climbingBoolParameter && param.type == AnimatorControllerParameterType.Bool)
+                else if (!string.IsNullOrEmpty(climbingBoolParameter) && param.name == climbingBoolParameter)
                 {
                     climbingBoolHash = Animator.StringToHash(climbingBoolParameter);
                     hasClimbingParam = true;
-                    break;
                 }
             }
         }
@@ -356,7 +358,7 @@ public class LimenMiner : MonoBehaviour
         isBusy = true;
         StopAllCoroutines();
         ClearMoveCommand();
-        SetLocomotionState(false, false);
+        SetLocomotionState(false, false, false);
         ResetDetourLock();
         climbCommitTimer = 0f;
 
@@ -650,6 +652,14 @@ public class LimenMiner : MonoBehaviour
         transform.rotation = Quaternion.RotateTowards(transform.rotation, desiredRot, turnSpeed * deltaTime);
     }
 
+    private void SetWalkingAnimation(bool active)
+    {
+        if (animator != null && hasWalkingParam)
+        {
+            animator.SetBool(walkingBoolHash, active);
+        }
+    }
+
     private void SetMiningAnimation(bool active)
     {
         if (animator != null && hasMiningParam)
@@ -666,8 +676,9 @@ public class LimenMiner : MonoBehaviour
         }
     }
 
-    private void SetLocomotionState(bool climbing, bool mining)
+    private void SetLocomotionState(bool walking, bool climbing, bool mining)
     {
+        SetWalkingAnimation(walking);
         SetClimbingAnimation(climbing);
         SetMiningAnimation(mining);
     }
@@ -679,7 +690,7 @@ public class LimenMiner : MonoBehaviour
         activeTarget = target;
         ResetDetourLock();
         climbCommitTimer = 0f;
-        SetLocomotionState(false, false);
+        SetLocomotionState(true, false, false);
 
         float startY = transform.position.y;
         float chaseElapsed = 0f;
@@ -756,7 +767,7 @@ public class LimenMiner : MonoBehaviour
                 continuousClimbTimer += Time.fixedDeltaTime;
                 rb.useGravity = false;
                 ResetDetourLock();
-                SetLocomotionState(true, false);
+                SetLocomotionState(false, true, false);
 
                 Vector3 climbHoriz = new Vector3(climbDir.x * walkSpeed * 0.55f, 0f, climbDir.z * walkSpeed * 0.55f);
                 QueueMoveVelocity(climbHoriz, true, climbSpeed);
@@ -764,6 +775,7 @@ public class LimenMiner : MonoBehaviour
             else
             {
                 SetClimbingAnimation(false);
+                SetWalkingAnimation(!IsDead);
 
                 if (isClimbing)
                 {
@@ -807,7 +819,7 @@ public class LimenMiner : MonoBehaviour
         ClearMoveCommand();
         ResetDetourLock();
         climbCommitTimer = 0f;
-        SetClimbingAnimation(false);
+        SetLocomotionState(false, false, false);
         rb.useGravity = true;
         rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
         rb.angularVelocity = Vector3.zero;
@@ -826,7 +838,7 @@ public class LimenMiner : MonoBehaviour
 
             if (mineDuration >= 0f && blockToMine != BlockType.Bedrock && blockToMine != BlockType.Air)
             {
-                SetLocomotionState(false, true);
+                SetLocomotionState(false, false, true);
 
                 float elapsed = 0f;
                 float soundTimer = 0f;
@@ -915,7 +927,7 @@ public class LimenMiner : MonoBehaviour
         }
 
         hasActiveTarget = false;
-        SetLocomotionState(false, false);
+        SetLocomotionState(false, false, false);
         isBusy = false;
     }
 
