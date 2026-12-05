@@ -38,3 +38,5 @@ https://assetstore.unity.com/packages/2d/textures-materials/stone/stylized-rock-
 https://assetstore.unity.com/packages/2d/textures-materials/25-free-stylized-textures-grass-ground-floors-walls-more-241895
 https://assetstore.unity.com/packages/2d/textures-materials/free-stylized-textures-rpg-environment-204187
 https://assetstore.unity.com/packages/2d/textures-materials/free-stylized-textures-204742
+
+https://www.mixamo.com/#/
