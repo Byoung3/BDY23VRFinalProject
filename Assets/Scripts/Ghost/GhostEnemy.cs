@@ -13,12 +13,20 @@ public class GhostEnemy : MonoBehaviour
     [Header("Limen Attack")]
     public float minLightDrain = 10f;
     public float maxLightDrain = 20f;
+    [Tooltip("Seconds before impact with a Limen to trigger the pre-hit animation.")]
+    [Min(0.05f)] public float preHitLeadTime = 1.0f;
 
     [Header("VR Squeeze Banish")]
     public float squeezeDuration = 1.5f;
     [Tooltip("How tall (Y multiplier) the ghost stretches before disappearing.")]
     public float maxStretchY = 2.4f;
     public float squeezeJitter = 0.015f;
+
+    [Header("Animation (Optional)")]
+    public Animator animator;
+    public string movingBoolParameter = "IsMovingToLimen";
+    public string squeezedBoolParameter = "IsSqueezed";
+    public string aboutToHitBoolParameter = "IsAboutToHitLimen";
 
     public bool IsGrabbed { get; private set; }
     public float CurrentFloatSpeed { get; private set; }
@@ -31,6 +39,13 @@ public class GhostEnemy : MonoBehaviour
     private float squeezeTimer = 0f;
     private float bobPhase;
     private bool consumed = false;
+
+    private int movingBoolHash;
+    private bool hasMovingParam = false;
+    private int squeezedBoolHash;
+    private bool hasSqueezedParam = false;
+    private int aboutToHitBoolHash;
+    private bool hasAboutToHitParam = false;
 
     void Awake()
     {
@@ -55,6 +70,13 @@ public class GhostEnemy : MonoBehaviour
         rb.isKinematic = true;
         rb.useGravity = false;
 
+        if (animator == null)
+        {
+            animator = GetComponentInChildren<Animator>();
+        }
+
+        CacheAnimatorParameters();
+
         float minSpeed = Mathf.Min(minFloatSpeed, maxFloatSpeed);
         float maxSpeed = Mathf.Max(minFloatSpeed, maxFloatSpeed);
         baseFloatSpeed = Random.Range(minSpeed, maxSpeed);
@@ -62,6 +84,47 @@ public class GhostEnemy : MonoBehaviour
 
         initialScale = transform.localScale;
         bobPhase = Random.Range(0f, Mathf.PI * 2f);
+        SetAnimationStates(moving: false, squeezed: false, aboutToHit: false);
+    }
+
+    private void CacheAnimatorParameters()
+    {
+        hasMovingParam = false;
+        hasSqueezedParam = false;
+        hasAboutToHitParam = false;
+
+        if (animator == null) return;
+
+        foreach (AnimatorControllerParameter param in animator.parameters)
+        {
+            if (param.type != AnimatorControllerParameterType.Bool)
+                continue;
+
+            if (!string.IsNullOrEmpty(movingBoolParameter) && param.name == movingBoolParameter)
+            {
+                movingBoolHash = Animator.StringToHash(movingBoolParameter);
+                hasMovingParam = true;
+            }
+            else if (!string.IsNullOrEmpty(squeezedBoolParameter) && param.name == squeezedBoolParameter)
+            {
+                squeezedBoolHash = Animator.StringToHash(squeezedBoolParameter);
+                hasSqueezedParam = true;
+            }
+            else if (!string.IsNullOrEmpty(aboutToHitBoolParameter) && param.name == aboutToHitBoolParameter)
+            {
+                aboutToHitBoolHash = Animator.StringToHash(aboutToHitBoolParameter);
+                hasAboutToHitParam = true;
+            }
+        }
+    }
+
+    private void SetAnimationStates(bool moving, bool squeezed, bool aboutToHit)
+    {
+        if (animator == null) return;
+
+        if (hasMovingParam) animator.SetBool(movingBoolHash, moving);
+        if (hasSqueezedParam) animator.SetBool(squeezedBoolHash, squeezed);
+        if (hasAboutToHitParam) animator.SetBool(aboutToHitBoolHash, aboutToHit);
     }
 
     public void SetSpeedMultiplier(float multiplier)
@@ -77,10 +140,15 @@ public class GhostEnemy : MonoBehaviour
 
     void Update()
     {
-        if (consumed) return;
+        if (consumed)
+        {
+            SetAnimationStates(moving: false, squeezed: false, aboutToHit: false);
+            return;
+        }
 
         if (LightOreGameManager.Instance != null && LightOreGameManager.Instance.IsGameEnded)
         {
+            SetAnimationStates(moving: false, squeezed: false, aboutToHit: false);
             Destroy(gameObject);
             return;
         }
@@ -92,6 +160,8 @@ public class GhostEnemy : MonoBehaviour
                 ForceRelease();
                 return;
             }
+
+            SetAnimationStates(moving: false, squeezed: true, aboutToHit: false);
 
             float progress = Mathf.Clamp01(squeezeTimer / squeezeDuration);
 
@@ -115,14 +185,28 @@ public class GhostEnemy : MonoBehaviour
 
     private void FloatTowardClosestLimen()
     {
-        if (LightOreGameManager.Instance == null) return;
+        if (LightOreGameManager.Instance == null)
+        {
+            SetAnimationStates(moving: false, squeezed: false, aboutToHit: false);
+            return;
+        }
 
         LimenMiner targetLimen = LightOreGameManager.Instance.GetClosestLivingLimen(transform.position);
-        if (targetLimen == null) return;
+        if (targetLimen == null)
+        {
+            SetAnimationStates(moving: false, squeezed: false, aboutToHit: false);
+            return;
+        }
 
         Vector3 targetPos = targetLimen.transform.position + Vector3.up * 0.4f;
         Vector3 toTarget = targetPos - transform.position;
         float distance = toTarget.magnitude;
+
+        float effectiveSpeed = Mathf.Max(0.01f, CurrentFloatSpeed);
+        float estimatedSecondsToHit = distance / effectiveSpeed;
+        bool isAboutToHit = estimatedSecondsToHit <= preHitLeadTime;
+
+        SetAnimationStates(moving: true, squeezed: false, aboutToHit: isAboutToHit);
 
         if (distance > 0.001f)
         {
@@ -151,6 +235,7 @@ public class GhostEnemy : MonoBehaviour
         grabAnchor = handAnchor;
         squeezeTimer = 0f;
         transform.position = grabAnchor.position;
+        SetAnimationStates(moving: false, squeezed: true, aboutToHit: false);
         return true;
     }
 
@@ -178,6 +263,7 @@ public class GhostEnemy : MonoBehaviour
         grabAnchor = null;
         squeezeTimer = 0f;
         transform.localScale = initialScale;
+        SetAnimationStates(moving: false, squeezed: false, aboutToHit: false);
     }
 
     private void Banish()
@@ -186,6 +272,7 @@ public class GhostEnemy : MonoBehaviour
         consumed = true;
         grabOwner = null;
         grabAnchor = null;
+        SetAnimationStates(moving: false, squeezed: false, aboutToHit: false);
         Destroy(gameObject);
     }
 
@@ -199,6 +286,7 @@ public class GhostEnemy : MonoBehaviour
         consumed = true;
         grabOwner = null;
         grabAnchor = null;
+        SetAnimationStates(moving: false, squeezed: false, aboutToHit: false);
         float drainAmount = Random.Range(minLightDrain, maxLightDrain);
         limen.DrainLight(drainAmount);
         Destroy(gameObject);

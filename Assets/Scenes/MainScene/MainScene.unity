@@ -1806,6 +1806,7 @@ MonoBehaviour:
     m_Reference: {fileID: 7936498946739768057, guid: c348712bda248c246b8c49b3db54643f, type: 3}
   maxGrabRange: 12
   holdDistance: 1.6
+  dropRaycastDistance: 10
   holdFollowSpeed: 18
   grabLayerMask:
     serializedVersion: 2
@@ -1820,8 +1821,7 @@ MonoBehaviour:
   canGrabColor: {r: 0, g: 1, b: 1, a: 1}
   holdingColor: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
   idleColor: {r: 1, g: 1, b: 1, a: 0.25}
-  holdBanishDuration: 0.85
-  upwardStretchMultiplier: 2.4
+  holdAnchor: {fileID: 0}
 --- !u!120 &1484658520
 LineRenderer:
   serializedVersion: 3
@@ -2146,6 +2146,22 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 5912858480614801866, guid: caeedfe0abbfd0d4582a904b56700127, type: 3}
+      propertyPath: maxGrabDistance
+      value: 15
+      objectReference: {fileID: 0}
+    - target: {fileID: 5912858480614801866, guid: caeedfe0abbfd0d4582a904b56700127, type: 3}
+      propertyPath: rightJoystickAction.m_Reference
+      value: 
+      objectReference: {fileID: -8666952849799569744, guid: c348712bda248c246b8c49b3db54643f, type: 3}
+    - target: {fileID: 5912858480614801866, guid: caeedfe0abbfd0d4582a904b56700127, type: 3}
+      propertyPath: rightJoystickAction.m_UseReference
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 5912858480614801866, guid: caeedfe0abbfd0d4582a904b56700127, type: 3}
+      propertyPath: rightJoystickAction.m_Action.m_Name
+      value: Right Joystick
+      objectReference: {fileID: 0}
     - target: {fileID: 8519760545273245819, guid: caeedfe0abbfd0d4582a904b56700127, type: 3}
       propertyPath: m_PresetInfoIsWorld
       value: 1
@@ -2194,9 +2210,9 @@ MonoBehaviour:
       m_Priority: 0
     m_Reference: {fileID: -5500238739438439885, guid: c348712bda248c246b8c49b3db54643f, type: 3}
   rightJoystickAction:
-    m_UseReference: 0
+    m_UseReference: 1
     m_Action:
-      m_Name: 
+      m_Name: Right Joystick
       m_Type: 0
       m_ExpectedControlType: 
       m_Id: 204394aa-42e3-4696-9827-343e02248074
@@ -2205,11 +2221,11 @@ MonoBehaviour:
       m_SingletonActionBindings: []
       m_Flags: 0
       m_Priority: 0
-    m_Reference: {fileID: 0}
+    m_Reference: {fileID: -8666952849799569744, guid: c348712bda248c246b8c49b3db54643f, type: 3}
   joystickMoveSpeed: 1.5
   joystickDeadzone: 0.15
-  minDistanceFromController: 0.1
-  maxDistanceFromController: 2.5
+  minDistanceFromController: 0.3
+  maxDistanceFromController: 10
   lightOreHandPrefab: {fileID: 3459476123930716757, guid: c94ce31d76adfeb4a873eaeb203cb26a, type: 3}
   rightCursor: {fileID: 399232392}
   handHoldPoint: {fileID: 399232392}
@@ -2243,6 +2259,7 @@ MonoBehaviour:
     m_Reference: {fileID: 409510050575452619, guid: c348712bda248c246b8c49b3db54643f, type: 3}
   maxGrabRange: 20
   holdDistance: 1.6
+  dropRaycastDistance: 10
   holdFollowSpeed: 18
   grabLayerMask:
     serializedVersion: 2
@@ -2257,8 +2274,7 @@ MonoBehaviour:
   canGrabColor: {r: 0.048089504, g: 1, b: 0, a: 1}
   holdingColor: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
   idleColor: {r: 1, g: 1, b: 1, a: 0.25}
-  holdBanishDuration: 0.85
-  upwardStretchMultiplier: 2.4
+  holdAnchor: {fileID: 0}
 --- !u!120 &1705927478
 LineRenderer:
   serializedVersion: 3
