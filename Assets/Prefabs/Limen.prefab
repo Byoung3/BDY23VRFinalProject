@@ -690,7 +690,7 @@ MonoBehaviour:
   fillImage: {fileID: 8054815265253302961}
   matchBackgroundWidthWhenFull: 1
   alignLeftPivotToBackground: 1
-  widthBoostMultiplier: 1.17
+  widthBoostMultiplier: 1.15
   smoothSpeed: 12
 --- !u!1001 &7308056830492724288
 PrefabInstance:

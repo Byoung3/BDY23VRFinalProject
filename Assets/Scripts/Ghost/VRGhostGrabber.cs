@@ -1,8 +1,18 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.XR;
+using UnityEngine.XR.Interaction.Toolkit.Inputs.Haptics;
 
 public class VRGhostGrabber : MonoBehaviour
 {
+    public enum HandSide
+    {
+        Auto,
+        Left,
+        Right
+    }
+
     [Header("Input & Raycast Settings")]
     [Tooltip("Bind to B (Right Controller) or Y (Left Controller) secondary button.")]
     public InputActionProperty grabAction;
@@ -10,6 +20,14 @@ public class VRGhostGrabber : MonoBehaviour
     public float holdDistance = 1.6f;
     public float holdFollowSpeed = 18f;
     public LayerMask grabLayerMask = ~0;
+
+    [Header("Haptic Feedback")]
+    public HandSide handSide = HandSide.Auto;
+    public HapticImpulsePlayer hapticPlayer;
+    [Range(0f, 1f)] public float ghostGrabAmplitude = 0.45f;
+    [Min(0.01f)] public float ghostGrabDuration = 0.14f;
+    [Range(0f, 1f)] public float pickupGrabAmplitude = 0.5f;
+    [Min(0.01f)] public float pickupGrabDuration = 0.15f;
 
     [Header("Optional Raycast Visual")]
     public LineRenderer grabRayLine;
@@ -31,6 +49,15 @@ public class VRGhostGrabber : MonoBehaviour
     private GhostEnemy hoveredGhost;
     private GroundLightBoostPickup hoveredPickup;
     private Vector3 rayEndPoint;
+    private readonly List<UnityEngine.XR.InputDevice> cachedDevices = new List<UnityEngine.XR.InputDevice>();
+
+    void Awake()
+    {
+        if (hapticPlayer == null)
+        {
+            hapticPlayer = GetComponentInParent<HapticImpulsePlayer>();
+        }
+    }
 
     void OnEnable()
     {
@@ -68,13 +95,65 @@ public class VRGhostGrabber : MonoBehaviour
         {
             if (hoveredPickup != null)
             {
-                hoveredPickup.TryGrab();
+                if (hoveredPickup.TryGrab())
+                {
+                    SendHaptic(pickupGrabAmplitude, pickupGrabDuration);
+                }
                 hoveredPickup = null;
             }
             else if (hoveredGhost != null)
             {
                 StartHoldingGhost(hoveredGhost);
                 hoveredGhost = null;
+                SendHaptic(ghostGrabAmplitude, ghostGrabDuration);
+            }
+        }
+    }
+
+    private UnityEngine.XR.InputDeviceCharacteristics ResolveTargetCharacteristics()
+    {
+        UnityEngine.XR.InputDeviceCharacteristics baseChars = UnityEngine.XR.InputDeviceCharacteristics.Controller;
+
+        if (handSide == HandSide.Left)
+        {
+            return baseChars | UnityEngine.XR.InputDeviceCharacteristics.Left;
+        }
+        if (handSide == HandSide.Right)
+        {
+            return baseChars | UnityEngine.XR.InputDeviceCharacteristics.Right;
+        }
+
+        string path = $"{name} {(transform.parent != null ? transform.parent.name : string.Empty)}".ToLowerInvariant();
+        if (path.Contains("left"))
+        {
+            return baseChars | UnityEngine.XR.InputDeviceCharacteristics.Left;
+        }
+        if (path.Contains("right"))
+        {
+            return baseChars | UnityEngine.XR.InputDeviceCharacteristics.Right;
+        }
+
+        return baseChars;
+    }
+
+    private void SendHaptic(float amplitude, float duration)
+    {
+        if (amplitude <= 0f || duration <= 0f) return;
+
+        if (hapticPlayer != null && hapticPlayer.SendHapticImpulse(amplitude, duration))
+        {
+            return;
+        }
+
+        UnityEngine.XR.InputDeviceCharacteristics desiredChars = ResolveTargetCharacteristics();
+        InputDevices.GetDevicesWithCharacteristics(desiredChars, cachedDevices);
+        for (int i = 0; i < cachedDevices.Count; i++)
+        {
+            UnityEngine.XR.InputDevice device = cachedDevices[i];
+            if (device.isValid && device.TryGetHapticCapabilities(out HapticCapabilities caps) && caps.supportsImpulse)
+            {
+                device.SendHapticImpulse(0u, amplitude, duration);
+                return;
             }
         }
     }
@@ -151,7 +230,6 @@ public class VRGhostGrabber : MonoBehaviour
         holdTimer += Time.deltaTime;
         float progress = holdBanishDuration > 0f ? Mathf.Clamp01(holdTimer / holdBanishDuration) : 1f;
 
-        // Shrink X and Z down to near-zero while stretching Y upward
         float sideScaleFactor = Mathf.Lerp(1f, 0.001f, progress);
         float topScaleY = Mathf.Max(0.001f, heldGhostInitialScale.y * upwardStretchMultiplier);
         float currentY = Mathf.Lerp(heldGhostInitialScale.y, topScaleY, progress);

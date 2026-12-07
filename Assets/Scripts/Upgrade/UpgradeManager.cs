@@ -12,6 +12,7 @@ public class UpgradeManager : MonoBehaviour
     public int maxUpgradeLevel = 5;
     public float miningSpeedBonusPerLevel = 0.15f;
     public int extraOrePerLevel = 1;
+    [Min(0)] public int maxedUpgradeOreBonus = 30;
 
     [Header("Movement Speed Scaling")]
     public float baseMovementSpeed = 3.6f;
@@ -127,8 +128,15 @@ public class UpgradeManager : MonoBehaviour
         bool canUpgradeSpeed = miningSpeedLevel < cap;
         bool canUpgradeOre = oreYieldLevel < cap;
 
+        // If all upgrade categories are maxed, grant bonus Light Ore and update the UI
         if (!canUpgradeSpeed && !canUpgradeOre)
         {
+            if (maxedUpgradeOreBonus > 0 && LightOreGameManager.Instance != null)
+            {
+                LightOreGameManager.Instance.AddLightOre(maxedUpgradeOreBonus);
+            }
+
+            AudioManager.Instance?.PlayUpgrade();
             RefreshUI();
             return;
         }
@@ -136,25 +144,25 @@ public class UpgradeManager : MonoBehaviour
         bool chooseSpeed;
         if (canUpgradeSpeed && canUpgradeOre)
         {
-            // 50 / 50 chance between Mining Speed and Light Ore Yield
+            // 50 / 50 chance between Mining Speed and Light Ore Yield when both have room
             chooseSpeed = Random.value < 0.5f;
         }
         else
         {
+            // Automatically upgrade whichever category is not yet maxed
             chooseSpeed = canUpgradeSpeed;
         }
 
         if (chooseSpeed)
         {
-            AudioManager.Instance?.PlayUpgrade();
             miningSpeedLevel++;
         }
         else
         {
-            AudioManager.Instance?.PlayUpgrade();
             oreYieldLevel++;
         }
 
+        AudioManager.Instance?.PlayUpgrade();
         RefreshUI();
 
         int targetGhostCount = Mathf.Min(maxActiveGhosts, baseGhostCount + (TotalUpgradeLevel * ghostsAddedPerUpgrade));
@@ -300,6 +308,7 @@ public class UpgradeManager : MonoBehaviour
         float multiplier = Mathf.Max(0.1f, CurrentMiningSpeedMultiplier);
         return baseDuration / multiplier;
     }
+
     public void ApplyLoadedUpgrades(int speedLvl, int yieldLvl)
     {
         miningSpeedLevel = speedLvl;
