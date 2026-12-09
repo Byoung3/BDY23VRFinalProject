@@ -11,10 +11,11 @@ How to Play:
 Controls:
  - Left Trigger - Deselect
  - Right Trigger - Select
- - A - Get Ore in Hand
  - Grip - Move
- - Y or B - Squeeze Ghosts or Grab Fairies
+ - A - Get Ore in Hand
+ - Y or B -Squeeze Ghosts and Get Pickup
  - X - Use 30 ore to get a 5 second line to the trophy
+ - Left Thumbstick - Move held items (forward/backward)
 
 
 Assets Used:
