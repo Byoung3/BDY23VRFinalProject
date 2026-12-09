@@ -55,6 +55,19 @@ public class VRVoxelMiner : MonoBehaviour
         }
     }
 
+    void OnEnable()
+    {
+        if (triggerAction.action != null && !triggerAction.action.enabled)
+        {
+            triggerAction.action.Enable();
+        }
+    }
+
+    void OnDisable()
+    {
+        ClearHoverState();
+    }
+
     private bool IsPausedOrLocked()
     {
         if (Time.timeScale == 0f)

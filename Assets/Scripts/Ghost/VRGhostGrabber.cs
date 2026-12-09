@@ -13,11 +13,13 @@ public class VRGhostGrabber : MonoBehaviour
         Right
     }
 
-    [Header("Input & Raycast Settings")]
-    [Tooltip("Bind to B (Right Controller) or Y (Left Controller) secondary button.")]
-    public InputActionProperty grabAction;
+    [Header("VR Input (By Reference)")]
+    [Tooltip("Assign an InputActionReference asset (e.g., B on Right Controller or Y on Left Controller) to grab/banish ghosts and pickups.")]
+    [SerializeField] private InputActionReference grabInputReference;
+
+    [Header("Raycast & Hold Settings")]
     public float maxGrabRange = 15f;
-    public float holdDistance = 1.6f;
+    public float holdDistance = 1.1f;
     [Tooltip("Distance along the controller raycast where a ghost is placed when released before banish completes.")]
     [Min(0f)] public float dropRaycastDistance = 10f;
     public float holdFollowSpeed = 18f;
@@ -47,6 +49,7 @@ public class VRGhostGrabber : MonoBehaviour
     private Vector3 rayEndPoint;
     private readonly List<UnityEngine.XR.InputDevice> cachedDevices = new List<UnityEngine.XR.InputDevice>();
 
+    private InputAction GrabAction => grabInputReference != null ? grabInputReference.action : null;
     private Transform AnchorTransform => holdAnchor != null ? holdAnchor : transform;
 
     void Awake()
@@ -59,9 +62,9 @@ public class VRGhostGrabber : MonoBehaviour
 
     void OnEnable()
     {
-        if (grabAction.action != null)
+        if (GrabAction != null && !GrabAction.enabled)
         {
-            grabAction.action.Enable();
+            GrabAction.Enable();
         }
     }
 
@@ -79,6 +82,8 @@ public class VRGhostGrabber : MonoBehaviour
             return;
         }
 
+        InputAction grab = GrabAction;
+
         if (heldGhost != null)
         {
             UpdateHeldGhost();
@@ -91,7 +96,7 @@ public class VRGhostGrabber : MonoBehaviour
 
             UpdateRayVisual(true, false);
 
-            if (grabAction.action != null && (grabAction.action.WasReleasedThisFrame() || !grabAction.action.IsPressed()))
+            if (grab != null && (grab.WasReleasedThisFrame() || !grab.IsPressed()))
             {
                 ReleaseHeldGhost(placeAtDropDistance: true);
             }
@@ -101,7 +106,7 @@ public class VRGhostGrabber : MonoBehaviour
         ScanRaycastTarget();
         UpdateRayVisual(false, hoveredGhost != null || hoveredPickup != null);
 
-        if (grabAction.action != null && grabAction.action.WasPressedThisFrame())
+        if (grab != null && grab.WasPressedThisFrame())
         {
             if (hoveredPickup != null)
             {
@@ -200,13 +205,14 @@ public class VRGhostGrabber : MonoBehaviour
     {
         if (ghost == null) return;
 
-        if (!ghost.TryGrab(this, AnchorTransform))
+        Transform anchor = AnchorTransform;
+        if (!ghost.TryGrab(this, anchor))
         {
             return;
         }
 
         heldGhost = ghost;
-        Vector3 desiredHoldPos = AnchorTransform.position + AnchorTransform.forward * holdDistance;
+        Vector3 desiredHoldPos = anchor.position + anchor.forward * Mathf.Max(0f, holdDistance);
         heldGhost.transform.position = Vector3.Lerp(
             heldGhost.transform.position,
             desiredHoldPos,
@@ -226,7 +232,7 @@ public class VRGhostGrabber : MonoBehaviour
         }
 
         Transform anchor = AnchorTransform;
-        Vector3 desiredHoldPos = anchor.position + anchor.forward * holdDistance;
+        Vector3 desiredHoldPos = anchor.position + anchor.forward * Mathf.Max(0f, holdDistance);
         Vector3 smoothedPos = Vector3.Lerp(
             heldGhost.transform.position,
             desiredHoldPos,
@@ -235,7 +241,6 @@ public class VRGhostGrabber : MonoBehaviour
 
         heldGhost.UpdateSqueeze(this, Time.deltaTime);
 
-        // GhostEnemy.UpdateSqueeze destroys the ghost once squeeze completes
         if (heldGhost == null || !heldGhost.IsGrabbed)
         {
             heldGhost = null;

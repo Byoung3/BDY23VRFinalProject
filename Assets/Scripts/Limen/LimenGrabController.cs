@@ -13,9 +13,14 @@ public class LimenGrabController : MonoBehaviour
         Right
     }
 
-    [Header("VR Input")]
-    public InputActionProperty grabAction;
-    public InputActionProperty rightJoystickAction;
+    [Header("VR Input (By Reference)")]
+    [Tooltip("Assign the shared A-button InputActionReference asset used to grab/release a Limen.")]
+    [SerializeField] private InputActionReference grabInputReference;
+    [Tooltip("Optional InputActionReference (Vector2) to push/pull a grabbed Limen forward/back along the ray.")]
+    [SerializeField] private InputActionReference pushPullJoystickReference;
+    [Tooltip("If true, prevents grabbing a Limen while currently holding a piece of light ore.")]
+    public bool blockGrabWhileHoldingOre = true;
+
     public float maxRaycastDistance = 12f;
     public LayerMask limenLayerMask = ~0;
 
@@ -34,11 +39,26 @@ public class LimenGrabController : MonoBehaviour
 
     private LimenMiner hoveredLimen;
     private LimenMiner grabbedLimen;
+    private HandLightOreFeeder oreFeeder;
     private Vector3 rayEndPoint;
+    private bool consumedPressThisFrame = false;
     private readonly List<UnityEngine.XR.InputDevice> cachedDevices = new List<UnityEngine.XR.InputDevice>();
+
+    public bool IsGrabbingLimen => grabbedLimen != null;
+    public bool HasHoveredLimen => hoveredLimen != null;
+    public bool ConsumedPressThisFrame => consumedPressThisFrame;
+
+    private InputAction GrabAction => grabInputReference != null ? grabInputReference.action : null;
+    private InputAction PushPullAction => pushPullJoystickReference != null ? pushPullJoystickReference.action : null;
 
     void Awake()
     {
+        oreFeeder = GetComponent<HandLightOreFeeder>();
+        if (oreFeeder == null)
+        {
+            oreFeeder = GetComponentInParent<HandLightOreFeeder>();
+        }
+
         if (hapticPlayer == null)
         {
             hapticPlayer = GetComponentInParent<HapticImpulsePlayer>();
@@ -47,24 +67,27 @@ public class LimenGrabController : MonoBehaviour
 
     void OnEnable()
     {
-        if (grabAction.action != null && !grabAction.action.enabled)
+        if (GrabAction != null && !GrabAction.enabled)
         {
-            grabAction.action.Enable();
+            GrabAction.Enable();
         }
 
-        if (rightJoystickAction.action != null && !rightJoystickAction.action.enabled)
+        if (PushPullAction != null && !PushPullAction.enabled)
         {
-            rightJoystickAction.action.Enable();
+            PushPullAction.Enable();
         }
     }
 
     void OnDisable()
     {
         ReleaseCurrentGrab(playHaptic: false);
+        consumedPressThisFrame = false;
     }
 
     void Update()
     {
+        consumedPressThisFrame = false;
+
         if (Time.timeScale == 0f ||
             (PauseSaveLoadManager.Instance != null && PauseSaveLoadManager.Instance.IsPaused) ||
             (LightOreGameManager.Instance != null && LightOreGameManager.Instance.IsGameEnded))
@@ -74,21 +97,24 @@ public class LimenGrabController : MonoBehaviour
             return;
         }
 
+        InputAction grab = GrabAction;
+
         if (grabbedLimen != null)
         {
             if (grabbedLimen.IsDead || !grabbedLimen.IsGrabbed)
             {
                 grabbedLimen = null;
             }
-            else if (rightJoystickAction.action != null)
+            else if (PushPullAction != null)
             {
-                float forwardAxis = rightJoystickAction.action.ReadValue<Vector2>().y;
+                float forwardAxis = PushPullAction.ReadValue<Vector2>().y;
                 grabbedLimen.SetGrabForwardInput(forwardAxis);
             }
 
-            if (grabAction.action != null && (grabAction.action.WasReleasedThisFrame() || !grabAction.action.IsPressed()))
+            if (grab != null && (grab.WasReleasedThisFrame() || !grab.IsPressed()))
             {
                 ReleaseCurrentGrab(playHaptic: true);
+                consumedPressThisFrame = true;
             }
 
             Vector3 endPos = grabbedLimen != null ? grabbedLimen.transform.position : rayEndPoint;
@@ -96,15 +122,23 @@ public class LimenGrabController : MonoBehaviour
             return;
         }
 
+        if (blockGrabWhileHoldingOre && oreFeeder != null && oreFeeder.IsHoldingOre)
+        {
+            hoveredLimen = null;
+            if (rayLine != null) rayLine.enabled = false;
+            return;
+        }
+
         ScanForLimen();
         UpdateRayVisual(hasTarget: hoveredLimen != null, endPoint: rayEndPoint);
 
-        if (hoveredLimen != null && grabAction.action != null && grabAction.action.WasPressedThisFrame())
+        if (hoveredLimen != null && grab != null && grab.WasPressedThisFrame())
         {
             if (hoveredLimen.TryBeginGrab(transform))
             {
                 grabbedLimen = hoveredLimen;
                 hoveredLimen = null;
+                consumedPressThisFrame = true;
                 SendHaptic(grabHapticAmplitude, grabHapticDuration);
             }
         }

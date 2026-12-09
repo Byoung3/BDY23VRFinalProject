@@ -871,8 +871,9 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_text: "Controls:\n\n - Left Trigger - Deselect\n - Right Trigger - Select\n -
-    A - Get Ore in Hand\n - Grip - Move\n - Y or B -Squeeze Ghosts and Get Pickup\n
-    - X - Use 30 ore to get a 5 second line to the trophy"
+    Grip - Move\n - A - Get Ore in Hand\n - Y or B -Squeeze Ghosts and Get Pickup\n
+    - X - Use 30 ore to get a 5 second line to the trophy\n - Left Thumbstick - Move
+    held items (forward/backward)"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 9a14a8a1184c5f14fbce3338ea4d7a35, type: 2}
   m_sharedMaterial: {fileID: 1260715531048141648, guid: 9a14a8a1184c5f14fbce3338ea4d7a35, type: 2}
@@ -3257,6 +3258,10 @@ PrefabInstance:
       propertyPath: m_RequestedTrackingOriginMode
       value: 2
       objectReference: {fileID: 0}
+    - target: {fileID: 1226011877896369420, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: rayLine
+      value: 
+      objectReference: {fileID: 1287583680}
     - target: {fileID: 1246816219822305359, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
       propertyPath: m_Layer
       value: 6
@@ -3337,6 +3342,10 @@ PrefabInstance:
       propertyPath: m_Layer
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 2420926247266630415, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: rayLine
+      value: 
+      objectReference: {fileID: 1287583679}
     - target: {fileID: 2420926247266630415, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
       propertyPath: maxReachDistance
       value: 10
@@ -3497,6 +3506,16 @@ PrefabInstance:
 --- !u!20 &1287583678 stripped
 Camera:
   m_CorrespondingSourceObject: {fileID: 1767192439, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+  m_PrefabInstance: {fileID: 1287583677}
+  m_PrefabAsset: {fileID: 0}
+--- !u!120 &1287583679 stripped
+LineRenderer:
+  m_CorrespondingSourceObject: {fileID: 1267965613388650355, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+  m_PrefabInstance: {fileID: 1287583677}
+  m_PrefabAsset: {fileID: 0}
+--- !u!120 &1287583680 stripped
+LineRenderer:
+  m_CorrespondingSourceObject: {fileID: 8108794592199166444, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
   m_PrefabInstance: {fileID: 1287583677}
   m_PrefabAsset: {fileID: 0}
 --- !u!1 &1320451281

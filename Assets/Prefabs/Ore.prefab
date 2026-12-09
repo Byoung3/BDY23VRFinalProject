@@ -153,3 +153,5 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 331b17786a22073429fd27fe13015d46, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::HeldLightOre
+  oreCost: 1
+  ignoreGrabbedLimens: 1

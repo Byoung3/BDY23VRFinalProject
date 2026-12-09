@@ -1621,7 +1621,7 @@ PrefabInstance:
       objectReference: {fileID: 1484658520}
     - target: {fileID: 1226011877896369420, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
       propertyPath: maxReachDistance
-      value: 40
+      value: 50
       objectReference: {fileID: 0}
     - target: {fileID: 1226011877896369420, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
       propertyPath: validTargetColor.g
@@ -1630,6 +1630,10 @@ PrefabInstance:
     - target: {fileID: 1226011877896369420, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
       propertyPath: validTargetColor.r
       value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 1226011877896369420, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: maxSelectDeselectDistance
+      value: 50
       objectReference: {fileID: 0}
     - target: {fileID: 1717954561962503725, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
       propertyPath: m_Name
@@ -1717,7 +1721,7 @@ PrefabInstance:
       objectReference: {fileID: 1705927478}
     - target: {fileID: 2420926247266630415, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
       propertyPath: maxReachDistance
-      value: 40
+      value: 50
       objectReference: {fileID: 0}
     - target: {fileID: 2420926247266630415, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
       propertyPath: validTargetColor.b
@@ -1726,6 +1730,10 @@ PrefabInstance:
     - target: {fileID: 2420926247266630415, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
       propertyPath: validTargetColor.g
       value: 0.2601123
+      objectReference: {fileID: 0}
+    - target: {fileID: 2420926247266630415, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: maxSelectDeselectDistance
+      value: 50
       objectReference: {fileID: 0}
     - target: {fileID: 3074471628601745017, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
       propertyPath: m_CastDistance
@@ -1760,6 +1768,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 1670256624, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1705927478}
+    - targetCorrespondingSourceObject: {fileID: 1670256624, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1705927486}
     - targetCorrespondingSourceObject: {fileID: 3533369827395663398, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1540828479}
@@ -1791,19 +1802,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: db9446a6dc5ed1d4d8bd4d599c090247, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::VRGhostGrabber
-  grabAction:
-    m_UseReference: 1
-    m_Action:
-      m_Name: Grab
-      m_Type: 0
-      m_ExpectedControlType: 
-      m_Id: 09076b5d-39a8-4199-bc15-327e77279ad3
-      m_Processors: 
-      m_Interactions: 
-      m_SingletonActionBindings: []
-      m_Flags: 0
-      m_Priority: 0
-    m_Reference: {fileID: 7936498946739768057, guid: c348712bda248c246b8c49b3db54643f, type: 3}
+  grabInputReference: {fileID: 7936498946739768057, guid: c348712bda248c246b8c49b3db54643f, type: 3}
   maxGrabRange: 12
   holdDistance: 1.6
   dropRaycastDistance: 10
@@ -1821,7 +1820,12 @@ MonoBehaviour:
   canGrabColor: {r: 0, g: 1, b: 1, a: 1}
   holdingColor: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
   idleColor: {r: 1, g: 1, b: 1, a: 0.25}
-  holdAnchor: {fileID: 0}
+  holdAnchor: {fileID: 1484658511}
+--- !u!4 &1484658511 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 827866032729271283, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+  m_PrefabInstance: {fileID: 1484658506}
+  m_PrefabAsset: {fileID: 0}
 --- !u!120 &1484658520
 LineRenderer:
   serializedVersion: 3
@@ -1943,6 +1947,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
+--- !u!120 &1505485534 stripped
+LineRenderer:
+  m_CorrespondingSourceObject: {fileID: 1267965613388650355, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+  m_PrefabInstance: {fileID: 1484658506}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1540828475 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 3533369827395663398, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
@@ -2188,48 +2197,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3f6d7e7947539c64198b5f3e61a510fd, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::HandLightOreFeeder
-  aButtonAction:
-    m_UseReference: 1
-    m_Action:
-      m_Name: A Button
-      m_Type: 0
-      m_ExpectedControlType: 
-      m_Id: ff605122-0d63-47f7-8b76-1723aefb0012
-      m_Processors: 
-      m_Interactions: 
-      m_SingletonActionBindings:
-      - m_Name: 
-        m_Id: 48f7e0bf-f8d9-4517-8ee5-7791a1431ed9
-        m_Path: 
-        m_Interactions: 
-        m_Processors: 
-        m_Groups: 
-        m_Action: A Button
-        m_Flags: 0
-      m_Flags: 0
-      m_Priority: 0
-    m_Reference: {fileID: -5500238739438439885, guid: c348712bda248c246b8c49b3db54643f, type: 3}
-  rightJoystickAction:
-    m_UseReference: 1
-    m_Action:
-      m_Name: Right Joystick
-      m_Type: 0
-      m_ExpectedControlType: 
-      m_Id: 204394aa-42e3-4696-9827-343e02248074
-      m_Processors: 
-      m_Interactions: 
-      m_SingletonActionBindings: []
-      m_Flags: 0
-      m_Priority: 0
-    m_Reference: {fileID: -8666952849799569744, guid: c348712bda248c246b8c49b3db54643f, type: 3}
+  toggleOreInputReference: {fileID: -5500238739438439885, guid: c348712bda248c246b8c49b3db54643f, type: 3}
+  pushPullJoystickReference: {fileID: -60998027439631388, guid: c348712bda248c246b8c49b3db54643f, type: 3}
   joystickMoveSpeed: 1.5
   joystickDeadzone: 0.15
   minDistanceFromController: 0.3
   maxDistanceFromController: 10
   lightOreHandPrefab: {fileID: 3459476123930716757, guid: c94ce31d76adfeb4a873eaeb203cb26a, type: 3}
+  handHoldPoint: {fileID: 0}
   rightCursor: {fileID: 399232392}
-  handHoldPoint: {fileID: 399232392}
-  localOffset: {x: 0, y: 0, z: 0}
+  localOffset: {x: 0, y: 0, z: 0.3}
   localEulerAngles: {x: 0, y: 0, z: 0}
   localScale: {x: 1, y: 1, z: 1}
 --- !u!114 &1705927470
@@ -2244,19 +2221,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: db9446a6dc5ed1d4d8bd4d599c090247, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::VRGhostGrabber
-  grabAction:
-    m_UseReference: 1
-    m_Action:
-      m_Name: Grab
-      m_Type: 0
-      m_ExpectedControlType: 
-      m_Id: 73fe8083-d88d-4f24-954a-1d6b4e9d0020
-      m_Processors: 
-      m_Interactions: 
-      m_SingletonActionBindings: []
-      m_Flags: 0
-      m_Priority: 0
-    m_Reference: {fileID: 409510050575452619, guid: c348712bda248c246b8c49b3db54643f, type: 3}
+  grabInputReference: {fileID: 409510050575452619, guid: c348712bda248c246b8c49b3db54643f, type: 3}
   maxGrabRange: 20
   holdDistance: 1.6
   dropRaycastDistance: 10
@@ -2390,6 +2355,34 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 1670256625, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
   m_PrefabInstance: {fileID: 1484658506}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &1705927486
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1705927462}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6cd28f6e67a3f0f4481796d660724a18, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LimenGrabController
+  grabInputReference: {fileID: -5500238739438439885, guid: c348712bda248c246b8c49b3db54643f, type: 3}
+  pushPullJoystickReference: {fileID: -60998027439631388, guid: c348712bda248c246b8c49b3db54643f, type: 3}
+  blockGrabWhileHoldingOre: 1
+  maxRaycastDistance: 50
+  limenLayerMask:
+    serializedVersion: 2
+    m_Bits: 512
+  handSide: 0
+  hapticPlayer: {fileID: 0}
+  grabHapticAmplitude: 0.45
+  grabHapticDuration: 0.12
+  releaseHapticAmplitude: 0.2
+  releaseHapticDuration: 0.06
+  rayLine: {fileID: 1505485534}
+  idleColor: {r: 1, g: 1, b: 1, a: 1}
+  hoveredOrGrabbedColor: {r: 0.45, g: 0.8, b: 1, a: 1}
 --- !u!1 &1779964313
 GameObject:
   m_ObjectHideFlags: 0
