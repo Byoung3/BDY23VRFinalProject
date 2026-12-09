@@ -149,6 +149,25 @@ MonoBehaviour:
   solidCollisionMask:
     serializedVersion: 2
     m_Bits: 4294967295
+  rightJoystickAction:
+    m_UseReference: 1
+    m_Action:
+      m_Name: Right Joystick
+      m_Type: 0
+      m_ExpectedControlType: 
+      m_Id: 65eb3b7f-2373-43c1-acf2-cf246473239f
+      m_Processors: 
+      m_Interactions: 
+      m_SingletonActionBindings: []
+      m_Flags: 0
+      m_Priority: 0
+    m_Reference: {fileID: -60998027439631388, guid: c348712bda248c246b8c49b3db54643f, type: 3}
+  joystickMoveSpeed: 3.5
+  joystickDeadzone: 0.15
+  minGrabDistance: 0.75
+  maxGrabDistance: 8
+  maxSweepStepDistance: 0.15
+  collisionSkinWidth: 0.03
   dirtMineTime: 0.5
   stoneyDirtMineTime: 1
   stoneMineTime: 2
@@ -690,7 +709,7 @@ MonoBehaviour:
   fillImage: {fileID: 8054815265253302961}
   matchBackgroundWidthWhenFull: 1
   alignLeftPivotToBackground: 1
-  widthBoostMultiplier: 1.17
+  widthBoostMultiplier: 1.15
   smoothSpeed: 12
 --- !u!1001 &7308056830492724288
 PrefabInstance:

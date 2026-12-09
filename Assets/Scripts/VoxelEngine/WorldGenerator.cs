@@ -809,48 +809,71 @@ public class WorldGenerator : MonoBehaviour
                 ChunkController chunk = chunks[cx, 0, cz];
                 if (chunk == null || chunk.Data == null) continue;
 
-                int x = Random.Range(minX, maxX + 1);
-                int y = Random.Range(minY, maxY + 1);
-                int z = Random.Range(minZ, maxZ + 1);
+                int upgradeCount = Random.Range(1, 4);
+                HashSet<Vector3Int> usedCoords = new HashSet<Vector3Int>();
+                bool chunkModified = false;
 
-                // Avoid placing a hidden chunk upgrade inside the center chamber
-                int wx = cx * ChunkData.Width + x;
-                int wz = cz * ChunkData.Depth + z;
-                if (Mathf.Abs(wx - centerX) <= halfHole &&
-                    Mathf.Abs(y - centerY) <= halfHole &&
-                    Mathf.Abs(wz - centerZ) <= halfHole)
+                for (int u = 0; u < upgradeCount; u++)
                 {
-                    y = Mathf.Clamp(centerY + halfHole + 2, minY, maxY);
+                    Vector3Int chosen = Vector3Int.zero;
+                    bool foundSpot = false;
+
+                    for (int attempt = 0; attempt < 25; attempt++)
+                    {
+                        int x = Random.Range(minX, maxX + 1);
+                        int y = Random.Range(minY, maxY + 1);
+                        int z = Random.Range(minZ, maxZ + 1);
+
+                        // Avoid placing a hidden chunk upgrade inside the center chamber
+                        int wx = cx * ChunkData.Width + x;
+                        int wz = cz * ChunkData.Depth + z;
+                        if (Mathf.Abs(wx - centerX) <= halfHole &&
+                            Mathf.Abs(y - centerY) <= halfHole &&
+                            Mathf.Abs(wz - centerZ) <= halfHole)
+                        {
+                            y = Mathf.Clamp(centerY + halfHole + 2, minY, maxY);
+                        }
+
+                        Vector3Int candidate = new Vector3Int(x, y, z);
+                        if (usedCoords.Contains(candidate)) continue;
+                        if (chunk.Data.map[x, y, z] == BlockType.Trophy || chunk.Data.map[x, y, z] == BlockType.UpgradeNode) continue;
+
+                        chosen = candidate;
+                        foundSpot = true;
+                        break;
+                    }
+
+                    if (!foundSpot) continue;
+
+                    usedCoords.Add(chosen);
+                    chunk.Data.map[chosen.x, chosen.y, chosen.z] = BlockType.UpgradeNode;
+                    chunkModified = true;
+
+                    Vector3 worldCenter = chunk.transform.TransformPoint(
+                        new Vector3(chosen.x + 0.5f, chosen.y + 0.5f, chosen.z + 0.5f)
+                    );
+
+                    GameObject nodeObj = Instantiate(chunkUpgradePrefab, worldCenter, chunk.transform.rotation, chunk.transform);
+                    nodeObj.name = $"HiddenUpgrade_{cx}_{cz}_{u + 1}";
+                    nodeObj.SetActive(true);
+
+                    foreach (Renderer r in nodeObj.GetComponentsInChildren<Renderer>(true))
+                    {
+                        r.enabled = true;
+                    }
+
+                    ChunkUpgradeNode node = nodeObj.GetComponent<ChunkUpgradeNode>();
+                    if (node == null)
+                    {
+                        node = nodeObj.AddComponent<ChunkUpgradeNode>();
+                    }
+                    node.Initialize(chunk, chosen, worldCenter);
                 }
 
-                // Avoid overwriting the Trophy block
-                if (chunk.Data.map[x, y, z] == BlockType.Trophy)
+                if (chunkModified)
                 {
-                    y = Mathf.Clamp(y + 1, minY, maxY);
+                    chunk.RebuildMesh();
                 }
-
-                chunk.Data.map[x, y, z] = BlockType.UpgradeNode;
-                chunk.RebuildMesh();
-
-                Vector3 worldCenter = chunk.transform.TransformPoint(
-                    new Vector3(x + 0.5f, y + 0.5f, z + 0.5f)
-                );
-
-                GameObject nodeObj = Instantiate(chunkUpgradePrefab, worldCenter, chunk.transform.rotation, chunk.transform);
-                nodeObj.name = $"HiddenUpgrade_{cx}_{cz}";
-                nodeObj.SetActive(true);
-
-                foreach (Renderer r in nodeObj.GetComponentsInChildren<Renderer>(true))
-                {
-                    r.enabled = true;
-                }
-
-                ChunkUpgradeNode node = nodeObj.GetComponent<ChunkUpgradeNode>();
-                if (node == null)
-                {
-                    node = nodeObj.AddComponent<ChunkUpgradeNode>();
-                }
-                node.Initialize(chunk, new Vector3Int(x, y, z), worldCenter);
             }
         }
     }

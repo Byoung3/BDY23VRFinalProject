@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 [RequireComponent(typeof(Rigidbody), typeof(Collider))]
 public class LimenMiner : MonoBehaviour
@@ -41,6 +42,18 @@ public class LimenMiner : MonoBehaviour
     public float maxClimbHeightAboveStart = 10f;
     public LayerMask solidCollisionMask = ~0;
 
+    [Header("VR Grab & Joystick Push/Pull")]
+    [Tooltip("Optional right-controller joystick (Vector2) action. If unassigned, LimenGrabController can pass input directly.")]
+    public InputActionProperty rightJoystickAction;
+    public float joystickMoveSpeed = 3.5f;
+    [Range(0f, 0.5f)] public float joystickDeadzone = 0.15f;
+    [Min(0.2f)] public float minGrabDistance = 0.75f;
+    [Min(0.5f)] public float maxGrabDistance = 8.0f;
+    [Tooltip("Max distance per step when sweeping to prevent tunneling at high speed.")]
+    [Min(0.02f)] public float maxSweepStepDistance = 0.15f;
+    [Tooltip("Small clearance kept in front of solid blocks/walls when moved.")]
+    [Min(0.005f)] public float collisionSkinWidth = 0.03f;
+
     [Header("Mining Durations (Seconds)")]
     public float dirtMineTime = 0.5f;
     public float stoneyDirtMineTime = 1f;
@@ -73,6 +86,7 @@ public class LimenMiner : MonoBehaviour
     public bool isBusy = false;
 
     public bool IsDead { get; private set; } = false;
+    public bool IsGrabbed { get; private set; } = false;
 
     private Rigidbody rb;
     private Collider col;
@@ -98,6 +112,11 @@ public class LimenMiner : MonoBehaviour
     private bool hasQueuedVertVel = false;
     private float queuedVertVel = 0f;
     private bool hasQueuedMoveCommand = false;
+
+    private Transform grabOrigin;
+    private float currentGrabDistance;
+    private float externalJoystickY = 0f;
+    private bool hasExternalJoystickInput = false;
 
     public float CurrentLightLife => currentLightLife;
     public float MaxLightLife => maxLightLife;
@@ -186,12 +205,21 @@ public class LimenMiner : MonoBehaviour
             activeLimens.Add(this);
         }
 
+        if (rightJoystickAction.action != null && !rightJoystickAction.action.enabled)
+        {
+            rightJoystickAction.action.Enable();
+        }
+
         SyncLimenCollisions();
     }
 
     void OnDisable()
     {
         activeLimens.Remove(this);
+        if (IsGrabbed)
+        {
+            ReleaseGrab();
+        }
     }
 
     void Start()
@@ -225,6 +253,190 @@ public class LimenMiner : MonoBehaviour
         }
     }
 
+    public bool TryBeginGrab(Transform originTransform)
+    {
+        if (IsDead || originTransform == null) return false;
+        if (LightOreGameManager.Instance != null && LightOreGameManager.Instance.IsGameEnded) return false;
+
+        grabOrigin = originTransform;
+        float minD = Mathf.Max(0.1f, minGrabDistance);
+        float maxD = Mathf.Max(minD, maxGrabDistance);
+        currentGrabDistance = Mathf.Clamp(Vector3.Distance(grabOrigin.position, transform.position), minD, maxD);
+
+        IsGrabbed = true;
+        isBusy = true;
+        StopAllCoroutines();
+        ClearMoveCommand();
+        ResetDetourLock();
+        climbCommitTimer = 0f;
+        ForceIdleAnimation();
+
+        if (hasActiveTarget && VoxelSelectionQueue.Instance != null)
+        {
+            VoxelSelectionQueue.Instance.ReleaseClaim(activeTarget.chunk, activeTarget.coords);
+            hasActiveTarget = false;
+        }
+
+        if (rb != null)
+        {
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+            rb.useGravity = false;
+            rb.isKinematic = true;
+        }
+
+        return true;
+    }
+
+    public void SetGrabForwardInput(float forwardBackwardAxis)
+    {
+        externalJoystickY = forwardBackwardAxis;
+        hasExternalJoystickInput = true;
+    }
+
+    public void ReleaseGrab()
+    {
+        if (!IsGrabbed) return;
+
+        IsGrabbed = false;
+        grabOrigin = null;
+        hasExternalJoystickInput = false;
+        externalJoystickY = 0f;
+        ForceIdleAnimation();
+
+        if (rb != null && !IsDead)
+        {
+            rb.isKinematic = false;
+            rb.useGravity = true;
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+        }
+
+        if (!IsDead)
+        {
+            isBusy = false;
+            pollTimer = pollInterval;
+        }
+    }
+
+    private float ReadForwardJoystickAxis()
+    {
+        if (hasExternalJoystickInput)
+        {
+            hasExternalJoystickInput = false;
+            return externalJoystickY;
+        }
+
+        if (rightJoystickAction.action != null)
+        {
+            return rightJoystickAction.action.ReadValue<Vector2>().y;
+        }
+
+        return 0f;
+    }
+
+    private void UpdateGrabbedMovement()
+    {
+        ForceIdleAnimation();
+
+        if (grabOrigin == null)
+        {
+            ReleaseGrab();
+            return;
+        }
+
+        float minD = Mathf.Max(0.1f, minGrabDistance);
+        float maxD = Mathf.Max(minD, maxGrabDistance);
+
+        float axisY = ReadForwardJoystickAxis();
+        if (Mathf.Abs(axisY) > joystickDeadzone)
+        {
+            currentGrabDistance = Mathf.Clamp(
+                currentGrabDistance + axisY * joystickMoveSpeed * Time.unscaledDeltaTime,
+                minD,
+                maxD
+            );
+        }
+
+        Vector3 desiredPos = grabOrigin.position + grabOrigin.forward * currentGrabDistance;
+        MoveSafelyToward(desiredPos);
+
+        Vector3 lookDir = grabOrigin.position - transform.position;
+        lookDir.y = 0f;
+        if (lookDir.sqrMagnitude > 0.0001f)
+        {
+            Quaternion desiredRot = Quaternion.LookRotation(lookDir.normalized, Vector3.up);
+            transform.rotation = Quaternion.RotateTowards(transform.rotation, desiredRot, turnSpeed * Time.unscaledDeltaTime);
+        }
+    }
+
+    private void MoveSafelyToward(Vector3 desiredWorldPos)
+    {
+        Vector3 totalDelta = desiredWorldPos - transform.position;
+        float totalDist = totalDelta.magnitude;
+        if (totalDist <= 0.0001f) return;
+
+        Vector3 moveDir = totalDelta / totalDist;
+        float remaining = totalDist;
+        float stepSize = Mathf.Max(0.01f, maxSweepStepDistance);
+
+        while (remaining > 0.0001f)
+        {
+            float currentStep = Mathf.Min(stepSize, remaining);
+            if (!StepMoveOnce(moveDir, currentStep))
+            {
+                break;
+            }
+            remaining -= currentStep;
+        }
+    }
+
+    private bool StepMoveOnce(Vector3 dir, float dist)
+    {
+        if (dist <= 0.0001f) return false;
+
+        Vector3 center = col != null ? col.bounds.center : transform.position;
+        float radius = col != null
+            ? Mathf.Max(0.12f, Mathf.Min(col.bounds.extents.x, col.bounds.extents.z) * 0.85f)
+            : 0.25f;
+
+        float allowedDist = dist;
+        bool hitObstacle = false;
+
+        RaycastHit[] hits = Physics.SphereCastAll(
+            center,
+            radius,
+            dir,
+            dist + collisionSkinWidth,
+            solidCollisionMask,
+            QueryTriggerInteraction.Ignore
+        );
+
+        foreach (RaycastHit hit in hits)
+        {
+            if (!IsSolidTerrainHit(hit)) continue;
+
+            float safeDist = Mathf.Max(0f, hit.distance - collisionSkinWidth);
+            if (safeDist < allowedDist)
+            {
+                allowedDist = safeDist;
+            }
+            hitObstacle = true;
+        }
+
+        if (allowedDist > 0.0001f)
+        {
+            Vector3 nextPos = transform.position + dir * allowedDist;
+            if (rb != null && rb.isKinematic)
+            {
+                rb.MovePosition(nextPos);
+            }
+            transform.position = nextPos;
+        }
+
+        return !hitObstacle && allowedDist >= dist - 0.0001f;
+    }
+
     private void QueueMoveVelocity(Vector3 horizVel, bool overrideVertVel, float vertVel)
     {
         queuedHorizVel = new Vector3(horizVel.x, 0f, horizVel.z);
@@ -243,7 +455,7 @@ public class LimenMiner : MonoBehaviour
 
     void FixedUpdate()
     {
-        if (rb == null || rb.isKinematic) return;
+        if (rb == null || rb.isKinematic || IsGrabbed) return;
 
         rb.angularVelocity = Vector3.zero;
 
@@ -285,7 +497,17 @@ public class LimenMiner : MonoBehaviour
     void Update()
     {
         if (IsDead) return;
-        if (LightOreGameManager.Instance != null && LightOreGameManager.Instance.IsGameEnded) return;
+        if (LightOreGameManager.Instance != null && LightOreGameManager.Instance.IsGameEnded)
+        {
+            if (IsGrabbed) ReleaseGrab();
+            return;
+        }
+
+        if (IsGrabbed)
+        {
+            UpdateGrabbedMovement();
+            return;
+        }
 
         hopTimer = Mathf.Max(0f, hopTimer - Time.deltaTime);
 
@@ -357,15 +579,18 @@ public class LimenMiner : MonoBehaviour
         if (IsDead) return;
 
         IsDead = true;
+        IsGrabbed = false;
+        grabOrigin = null;
         isBusy = true;
         StopAllCoroutines();
         ClearMoveCommand();
-        SetLocomotionState(false, false, false);
+        ForceIdleAnimation();
         ResetDetourLock();
         climbCommitTimer = 0f;
 
         if (rb != null)
         {
+            rb.isKinematic = false;
             rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
             rb.angularVelocity = Vector3.zero;
             rb.useGravity = true;
@@ -458,10 +683,16 @@ public class LimenMiner : MonoBehaviour
 
     private bool IsSolidTerrainHit(RaycastHit hit)
     {
+        if (hit.collider == col)
+        {
+            return false;
+        }
+
         if (hit.collider.GetComponentInParent<LimenMiner>() != null)
         {
             return false;
         }
+
         return true;
     }
 
@@ -662,7 +893,7 @@ public class LimenMiner : MonoBehaviour
     {
         if (animator != null && hasWalkingParam)
         {
-            animator.SetBool(walkingBoolHash, active);
+            animator.SetBool(walkingBoolHash, active && !IsGrabbed && !IsDead);
         }
     }
 
@@ -670,7 +901,7 @@ public class LimenMiner : MonoBehaviour
     {
         if (animator != null && hasMiningParam)
         {
-            animator.SetBool(miningBoolHash, active);
+            animator.SetBool(miningBoolHash, active && !IsGrabbed && !IsDead);
         }
     }
 
@@ -678,7 +909,7 @@ public class LimenMiner : MonoBehaviour
     {
         if (animator != null && hasClimbingParam)
         {
-            animator.SetBool(climbingBoolHash, active);
+            animator.SetBool(climbingBoolHash, active && !IsGrabbed && !IsDead);
         }
     }
 
@@ -687,6 +918,15 @@ public class LimenMiner : MonoBehaviour
         SetWalkingAnimation(walking);
         SetClimbingAnimation(climbing);
         SetMiningAnimation(mining);
+    }
+
+    private void ForceIdleAnimation()
+    {
+        if (animator == null) return;
+
+        if (hasWalkingParam) animator.SetBool(walkingBoolHash, false);
+        if (hasClimbingParam) animator.SetBool(climbingBoolHash, false);
+        if (hasMiningParam) animator.SetBool(miningBoolHash, false);
     }
 
     private IEnumerator WalkAndMineRoutine(VoxelSelectionQueue.SelectedVoxel target)
@@ -711,7 +951,7 @@ public class LimenMiner : MonoBehaviour
             yield return new WaitForFixedUpdate();
             chaseElapsed += Time.fixedDeltaTime;
 
-            if (IsDead || target.chunk == null || target.chunk.Data == null)
+            if (IsDead || IsGrabbed || target.chunk == null || target.chunk.Data == null)
             {
                 break;
             }
@@ -822,16 +1062,19 @@ public class LimenMiner : MonoBehaviour
             }
         }
 
-        bool holdWallWhileMining = !IsDead && reachedTarget && isClimbing;
+        bool holdWallWhileMining = !IsDead && !IsGrabbed && reachedTarget && isClimbing;
 
         ClearMoveCommand();
         ResetDetourLock();
         climbCommitTimer = 0f;
-        rb.useGravity = !holdWallWhileMining;
-        rb.linearVelocity = Vector3.zero;
-        rb.angularVelocity = Vector3.zero;
+        if (!IsGrabbed)
+        {
+            rb.useGravity = !holdWallWhileMining;
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+        }
 
-        if (!IsDead && reachedTarget && target.chunk != null && target.chunk.Data != null)
+        if (!IsDead && !IsGrabbed && reachedTarget && target.chunk != null && target.chunk.Data != null)
         {
             Vector3 lookDir = target.worldCenter - transform.position;
             lookDir.y = 0f;
@@ -853,13 +1096,13 @@ public class LimenMiner : MonoBehaviour
 
                 while (elapsed < mineDuration)
                 {
-                    if (IsDead || (VoxelSelectionQueue.Instance != null && !VoxelSelectionQueue.Instance.IsSelected(target.chunk, target.coords)))
+                    if (IsDead || IsGrabbed || (VoxelSelectionQueue.Instance != null && !VoxelSelectionQueue.Instance.IsSelected(target.chunk, target.coords)))
                     {
                         canceled = true;
                         break;
                     }
 
-                    if (holdWallWhileMining && rb != null)
+                    if (holdWallWhileMining && rb != null && !rb.isKinematic)
                     {
                         rb.linearVelocity = Vector3.zero;
                     }
@@ -881,7 +1124,7 @@ public class LimenMiner : MonoBehaviour
 
                 SetMiningAnimation(false);
 
-                if (!IsDead && !canceled && elapsed >= mineDuration && target.chunk != null && target.chunk.Data != null)
+                if (!IsDead && !IsGrabbed && !canceled && elapsed >= mineDuration && target.chunk != null && target.chunk.Data != null)
                 {
                     BlockType finalType = target.chunk.Data.map[target.coords.x, target.coords.y, target.coords.z];
                     if (finalType != BlockType.Air && finalType != BlockType.Bedrock)
@@ -938,10 +1181,13 @@ public class LimenMiner : MonoBehaviour
             VoxelSelectionQueue.Instance.ReleaseClaim(target.chunk, target.coords);
         }
 
-        rb.useGravity = true;
-        hasActiveTarget = false;
-        SetLocomotionState(false, false, false);
-        isBusy = false;
+        if (!IsGrabbed)
+        {
+            rb.useGravity = true;
+            hasActiveTarget = false;
+            ForceIdleAnimation();
+            isBusy = false;
+        }
     }
 
     public void DrainLight(float amount)

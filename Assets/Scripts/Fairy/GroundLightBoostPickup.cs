@@ -1,8 +1,17 @@
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.XR;
 
 [RequireComponent(typeof(Collider), typeof(Rigidbody))]
 public class GroundLightBoostPickup : MonoBehaviour
 {
+    public enum HandSide
+    {
+        Auto,
+        Left,
+        Right
+    }
+
     [Header("Continuous Limen Light Boost")]
     public float maxLightIncrease = 20f;
     public float currentLightIncrease = 20f;
@@ -29,9 +38,15 @@ public class GroundLightBoostPickup : MonoBehaviour
     [Tooltip("If non-empty, touching a collider with this tag also grabs the pickup.")]
     public string grabHandTag = "Hand";
 
+    [Header("Haptic Feedback")]
+    public HandSide handSide = HandSide.Auto;
+    [Range(0f, 1f)] public float grabHapticAmplitude = 0.5f;
+    [Min(0.01f)] public float grabHapticDuration = 0.15f;
+
     private Vector3 currentTargetPos;
     private float retargetTimer;
     private bool collected = false;
+    private readonly List<UnityEngine.XR.InputDevice> cachedDevices = new List<UnityEngine.XR.InputDevice>();
 
     void Awake()
     {
@@ -123,10 +138,12 @@ public class GroundLightBoostPickup : MonoBehaviour
         Destroy(gameObject);
     }
 
-    public bool TryGrab()
+    public bool TryGrab(Collider handCollider = null)
     {
         if (collected) return false;
         collected = true;
+
+        SendGrabHaptic(handCollider);
 
         LimenMiner[] limens = FindObjectsByType<LimenMiner>(FindObjectsSortMode.None);
         for (int i = 0; i < limens.Length; i++)
@@ -152,13 +169,59 @@ public class GroundLightBoostPickup : MonoBehaviour
         return true;
     }
 
+    private UnityEngine.XR.InputDeviceCharacteristics ResolveHandCharacteristics(Collider handCollider)
+    {
+        UnityEngine.XR.InputDeviceCharacteristics baseChars = UnityEngine.XR.InputDeviceCharacteristics.Controller;
+
+        if (handSide == HandSide.Left)
+        {
+            return baseChars | UnityEngine.XR.InputDeviceCharacteristics.Left;
+        }
+        if (handSide == HandSide.Right)
+        {
+            return baseChars | UnityEngine.XR.InputDeviceCharacteristics.Right;
+        }
+
+        if (handCollider != null)
+        {
+            string hierarchyName = $"{handCollider.name} {(handCollider.transform.parent != null ? handCollider.transform.parent.name : string.Empty)}".ToLowerInvariant();
+            if (hierarchyName.Contains("left"))
+            {
+                return baseChars | UnityEngine.XR.InputDeviceCharacteristics.Left;
+            }
+            if (hierarchyName.Contains("right"))
+            {
+                return baseChars | UnityEngine.XR.InputDeviceCharacteristics.Right;
+            }
+        }
+
+        return baseChars;
+    }
+
+    private void SendGrabHaptic(Collider handCollider = null)
+    {
+        if (grabHapticAmplitude <= 0f || grabHapticDuration <= 0f) return;
+
+        UnityEngine.XR.InputDeviceCharacteristics desiredChars = ResolveHandCharacteristics(handCollider);
+        InputDevices.GetDevicesWithCharacteristics(desiredChars, cachedDevices);
+        for (int i = 0; i < cachedDevices.Count; i++)
+        {
+            UnityEngine.XR.InputDevice device = cachedDevices[i];
+            if (device.isValid && device.TryGetHapticCapabilities(out HapticCapabilities caps) && caps.supportsImpulse)
+            {
+                device.SendHapticImpulse(0u, grabHapticAmplitude, grabHapticDuration);
+                return;
+            }
+        }
+    }
+
     void OnTriggerEnter(Collider other)
     {
         if (collected || string.IsNullOrEmpty(grabHandTag)) return;
 
         if (other.CompareTag(grabHandTag))
         {
-            TryGrab();
+            TryGrab(other);
         }
     }
 

@@ -1,15 +1,37 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.XR;
+using UnityEngine.XR.Interaction.Toolkit.Inputs.Haptics;
 
 public class VRGhostGrabber : MonoBehaviour
 {
-    [Header("Input & Raycast Settings")]
-    [Tooltip("Bind to B (Right Controller) or Y (Left Controller) secondary button.")]
-    public InputActionProperty grabAction;
+    public enum HandSide
+    {
+        Auto,
+        Left,
+        Right
+    }
+
+    [Header("VR Input (By Reference)")]
+    [Tooltip("Assign an InputActionReference asset (e.g., B on Right Controller or Y on Left Controller) to grab/banish ghosts and pickups.")]
+    [SerializeField] private InputActionReference grabInputReference;
+
+    [Header("Raycast & Hold Settings")]
     public float maxGrabRange = 15f;
-    public float holdDistance = 1.6f;
+    public float holdDistance = 1.1f;
+    [Tooltip("Distance along the controller raycast where a ghost is placed when released before banish completes.")]
+    [Min(0f)] public float dropRaycastDistance = 10f;
     public float holdFollowSpeed = 18f;
     public LayerMask grabLayerMask = ~0;
+
+    [Header("Haptic Feedback")]
+    public HandSide handSide = HandSide.Auto;
+    public HapticImpulsePlayer hapticPlayer;
+    [Range(0f, 1f)] public float ghostGrabAmplitude = 0.45f;
+    [Min(0.01f)] public float ghostGrabDuration = 0.14f;
+    [Range(0f, 1f)] public float pickupGrabAmplitude = 0.5f;
+    [Min(0.01f)] public float pickupGrabDuration = 0.15f;
 
     [Header("Optional Raycast Visual")]
     public LineRenderer grabRayLine;
@@ -17,46 +39,66 @@ public class VRGhostGrabber : MonoBehaviour
     public Color holdingColor = Color.yellow;
     public Color idleColor = new Color(1f, 1f, 1f, 0.25f);
 
-    [Header("Ghost Banish Stretch & Shrink")]
-    public float holdBanishDuration = 0.85f;
-    [Tooltip("How tall the ghost stretches vertically (Y) before vanishing.")]
-    public float upwardStretchMultiplier = 2.4f;
+    [Header("Ghost Hold Anchor")]
+    [Tooltip("Optional anchor transform; if null, this transform is used.")]
+    public Transform holdAnchor;
 
     private GhostEnemy heldGhost;
-    private Vector3 heldGhostInitialScale = Vector3.one;
-    private float holdTimer = 0f;
-    private bool wasGhostKinematic = false;
-    private bool wasGhostGravity = true;
-
     private GhostEnemy hoveredGhost;
     private GroundLightBoostPickup hoveredPickup;
     private Vector3 rayEndPoint;
+    private readonly List<UnityEngine.XR.InputDevice> cachedDevices = new List<UnityEngine.XR.InputDevice>();
+
+    private InputAction GrabAction => grabInputReference != null ? grabInputReference.action : null;
+    private Transform AnchorTransform => holdAnchor != null ? holdAnchor : transform;
+
+    void Awake()
+    {
+        if (hapticPlayer == null)
+        {
+            hapticPlayer = GetComponentInParent<HapticImpulsePlayer>();
+        }
+    }
 
     void OnEnable()
     {
-        if (grabAction.action != null)
+        if (GrabAction != null && !GrabAction.enabled)
         {
-            grabAction.action.Enable();
+            GrabAction.Enable();
         }
+    }
+
+    void OnDisable()
+    {
+        ReleaseHeldGhost(placeAtDropDistance: false);
     }
 
     void Update()
     {
         if (LightOreGameManager.Instance != null && LightOreGameManager.Instance.IsGameEnded)
         {
-            ReleaseHeldGhost();
+            ReleaseHeldGhost(placeAtDropDistance: false);
             SetRayVisible(false);
             return;
         }
 
+        InputAction grab = GrabAction;
+
         if (heldGhost != null)
         {
             UpdateHeldGhost();
+
+            if (heldGhost == null)
+            {
+                UpdateRayVisual(false, false);
+                return;
+            }
+
             UpdateRayVisual(true, false);
 
-            if (grabAction.action != null && (grabAction.action.WasReleasedThisFrame() || !grabAction.action.IsPressed()))
+            if (grab != null && (grab.WasReleasedThisFrame() || !grab.IsPressed()))
             {
-                ReleaseHeldGhost();
+                ReleaseHeldGhost(placeAtDropDistance: true);
             }
             return;
         }
@@ -64,17 +106,68 @@ public class VRGhostGrabber : MonoBehaviour
         ScanRaycastTarget();
         UpdateRayVisual(false, hoveredGhost != null || hoveredPickup != null);
 
-        if (grabAction.action != null && grabAction.action.WasPressedThisFrame())
+        if (grab != null && grab.WasPressedThisFrame())
         {
             if (hoveredPickup != null)
             {
-                hoveredPickup.TryGrab();
+                if (hoveredPickup.TryGrab())
+                {
+                    SendHaptic(pickupGrabAmplitude, pickupGrabDuration);
+                }
                 hoveredPickup = null;
             }
             else if (hoveredGhost != null)
             {
-                StartHoldingGhost(hoveredGhost);
+                TryStartHoldingGhost(hoveredGhost);
                 hoveredGhost = null;
+            }
+        }
+    }
+
+    private UnityEngine.XR.InputDeviceCharacteristics ResolveTargetCharacteristics()
+    {
+        UnityEngine.XR.InputDeviceCharacteristics baseChars = UnityEngine.XR.InputDeviceCharacteristics.Controller;
+
+        if (handSide == HandSide.Left)
+        {
+            return baseChars | UnityEngine.XR.InputDeviceCharacteristics.Left;
+        }
+        if (handSide == HandSide.Right)
+        {
+            return baseChars | UnityEngine.XR.InputDeviceCharacteristics.Right;
+        }
+
+        string path = $"{name} {(transform.parent != null ? transform.parent.name : string.Empty)}".ToLowerInvariant();
+        if (path.Contains("left"))
+        {
+            return baseChars | UnityEngine.XR.InputDeviceCharacteristics.Left;
+        }
+        if (path.Contains("right"))
+        {
+            return baseChars | UnityEngine.XR.InputDeviceCharacteristics.Right;
+        }
+
+        return baseChars;
+    }
+
+    private void SendHaptic(float amplitude, float duration)
+    {
+        if (amplitude <= 0f || duration <= 0f) return;
+
+        if (hapticPlayer != null && hapticPlayer.SendHapticImpulse(amplitude, duration))
+        {
+            return;
+        }
+
+        UnityEngine.XR.InputDeviceCharacteristics desiredChars = ResolveTargetCharacteristics();
+        InputDevices.GetDevicesWithCharacteristics(desiredChars, cachedDevices);
+        for (int i = 0; i < cachedDevices.Count; i++)
+        {
+            UnityEngine.XR.InputDevice device = cachedDevices[i];
+            if (device.isValid && device.TryGetHapticCapabilities(out HapticCapabilities caps) && caps.supportsImpulse)
+            {
+                device.SendHapticImpulse(0u, amplitude, duration);
+                return;
             }
         }
     }
@@ -102,90 +195,83 @@ public class VRGhostGrabber : MonoBehaviour
         }
 
         GhostEnemy ghost = hit.collider.GetComponentInParent<GhostEnemy>();
-        if (ghost != null)
+        if (ghost != null && !ghost.IsGrabbed)
         {
             hoveredGhost = ghost;
         }
     }
 
-    private void StartHoldingGhost(GhostEnemy ghost)
+    private void TryStartHoldingGhost(GhostEnemy ghost)
     {
         if (ghost == null) return;
 
-        heldGhost = ghost;
-        heldGhostInitialScale = heldGhost.transform.localScale;
-        holdTimer = 0f;
-
-        Rigidbody ghostRb = heldGhost.GetComponent<Rigidbody>();
-        if (ghostRb != null)
+        Transform anchor = AnchorTransform;
+        if (!ghost.TryGrab(this, anchor))
         {
-            wasGhostKinematic = ghostRb.isKinematic;
-            wasGhostGravity = ghostRb.useGravity;
-            ghostRb.useGravity = false;
-            ghostRb.linearVelocity = Vector3.zero;
-            ghostRb.angularVelocity = Vector3.zero;
+            return;
         }
+
+        heldGhost = ghost;
+        Vector3 desiredHoldPos = anchor.position + anchor.forward * Mathf.Max(0f, holdDistance);
+        heldGhost.transform.position = Vector3.Lerp(
+            heldGhost.transform.position,
+            desiredHoldPos,
+            Mathf.Clamp01(holdFollowSpeed * Time.deltaTime)
+        );
+        SendHaptic(ghostGrabAmplitude, ghostGrabDuration);
     }
 
     private void UpdateHeldGhost()
     {
         if (heldGhost == null) return;
 
-        Vector3 desiredHoldPos = transform.position + transform.forward * holdDistance;
-        Rigidbody ghostRb = heldGhost.GetComponent<Rigidbody>();
-
-        if (ghostRb != null && !ghostRb.isKinematic)
+        if (!heldGhost.IsGrabbed)
         {
-            Vector3 toTarget = desiredHoldPos - ghostRb.position;
-            ghostRb.linearVelocity = toTarget * holdFollowSpeed;
-        }
-        else
-        {
-            heldGhost.transform.position = Vector3.Lerp(
-                heldGhost.transform.position,
-                desiredHoldPos,
-                Mathf.Clamp01(holdFollowSpeed * Time.deltaTime)
-            );
+            heldGhost = null;
+            return;
         }
 
-        holdTimer += Time.deltaTime;
-        float progress = holdBanishDuration > 0f ? Mathf.Clamp01(holdTimer / holdBanishDuration) : 1f;
-
-        // Shrink X and Z down to near-zero while stretching Y upward
-        float sideScaleFactor = Mathf.Lerp(1f, 0.001f, progress);
-        float topScaleY = Mathf.Max(0.001f, heldGhostInitialScale.y * upwardStretchMultiplier);
-        float currentY = Mathf.Lerp(heldGhostInitialScale.y, topScaleY, progress);
-
-        heldGhost.transform.localScale = new Vector3(
-            heldGhostInitialScale.x * sideScaleFactor,
-            currentY,
-            heldGhostInitialScale.z * sideScaleFactor
+        Transform anchor = AnchorTransform;
+        Vector3 desiredHoldPos = anchor.position + anchor.forward * Mathf.Max(0f, holdDistance);
+        Vector3 smoothedPos = Vector3.Lerp(
+            heldGhost.transform.position,
+            desiredHoldPos,
+            Mathf.Clamp01(holdFollowSpeed * Time.deltaTime)
         );
 
-        if (progress >= 1f)
+        heldGhost.UpdateSqueeze(this, Time.deltaTime);
+
+        if (heldGhost == null || !heldGhost.IsGrabbed)
         {
-            GhostEnemy ghostToDestroy = heldGhost;
             heldGhost = null;
-            holdTimer = 0f;
-            Destroy(ghostToDestroy.gameObject);
+            return;
         }
+
+        heldGhost.transform.position = smoothedPos;
     }
 
-    private void ReleaseHeldGhost()
+    private void ReleaseHeldGhost(bool placeAtDropDistance)
     {
-        if (heldGhost != null)
-        {
-            heldGhost.transform.localScale = heldGhostInitialScale;
+        if (heldGhost == null) return;
 
-            Rigidbody ghostRb = heldGhost.GetComponent<Rigidbody>();
+        GhostEnemy ghostToRelease = heldGhost;
+        heldGhost = null;
+
+        ghostToRelease.Release(this);
+
+        if (placeAtDropDistance && ghostToRelease != null)
+        {
+            Vector3 dropPos = transform.position + transform.forward * Mathf.Max(0f, dropRaycastDistance);
+            ghostToRelease.transform.position = dropPos;
+
+            Rigidbody ghostRb = ghostToRelease.GetComponent<Rigidbody>();
             if (ghostRb != null)
             {
-                ghostRb.useGravity = wasGhostGravity;
-                ghostRb.isKinematic = wasGhostKinematic;
+                ghostRb.position = dropPos;
+                ghostRb.linearVelocity = Vector3.zero;
+                ghostRb.angularVelocity = Vector3.zero;
             }
-            heldGhost = null;
         }
-        holdTimer = 0f;
     }
 
     private void UpdateRayVisual(bool isHolding, bool hasTarget)

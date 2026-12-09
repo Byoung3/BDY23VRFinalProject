@@ -12,12 +12,15 @@ public class VRVoxelMiner : MonoBehaviour
     [Header("Hand & Input Settings")]
     public HandMode mode = HandMode.Select;
     public InputActionProperty triggerAction;
+    [Tooltip("Maximum distance the raycast line reaches visually.")]
     public float maxReachDistance = 10f;
+    [Tooltip("Maximum distance at which voxels can be selected or deselected.")]
+    public float maxSelectDeselectDistance = 5f;
 
     [Header("Visible Raycast Line")]
     public LineRenderer rayLine;
-    public Color validTargetColor = Color.green;
-    public Color noTargetColor = new Color(1f, 1f, 1f, 0.35f);
+    public Color validTargetColor = new Color(0.45f, 0.8f, 1f, 1f); // Light blue when hitting a valid target in range
+    public Color noTargetColor = Color.white; // White when not hitting or out of selection range
     public float lineStartWidth = 0.01f;
     public float lineEndWidth = 0.005f;
 
@@ -50,6 +53,19 @@ public class VRVoxelMiner : MonoBehaviour
             rayLine.startWidth = lineStartWidth;
             rayLine.endWidth = lineEndWidth;
         }
+    }
+
+    void OnEnable()
+    {
+        if (triggerAction.action != null && !triggerAction.action.enabled)
+        {
+            triggerAction.action.Enable();
+        }
+    }
+
+    void OnDisable()
+    {
+        ClearHoverState();
     }
 
     private bool IsPausedOrLocked()
@@ -125,15 +141,24 @@ public class VRVoxelMiner : MonoBehaviour
         hasValidTarget = false;
         hoveredChunk = null;
 
-        Ray ray = new Ray(transform.position, transform.forward);
-        rayEndPoint = ray.origin + ray.direction * maxReachDistance;
+        float effectiveMaxDist = Mathf.Max(0.1f, maxReachDistance);
+        float effectiveSelectDist = Mathf.Clamp(maxSelectDeselectDistance, 0.1f, effectiveMaxDist);
 
-        if (!Physics.Raycast(ray, out RaycastHit hit, maxReachDistance))
+        Ray ray = new Ray(transform.position, transform.forward);
+        rayEndPoint = ray.origin + ray.direction * effectiveMaxDist;
+
+        if (!Physics.Raycast(ray, out RaycastHit hit, effectiveMaxDist))
         {
             return;
         }
 
         rayEndPoint = hit.point;
+
+        // Enforce the selection/deselection distance limit
+        if (hit.distance > effectiveSelectDist)
+        {
+            return;
+        }
 
         TrophyTarget trophy = hit.collider.GetComponentInParent<TrophyTarget>();
         if (trophy != null && trophy.chunk != null && trophy.chunk.Data != null)

@@ -80,6 +80,10 @@ PrefabInstance:
       propertyPath: m_Layer
       value: 10
       objectReference: {fileID: 0}
+    - target: {fileID: 2069234913439815857, guid: 8ee08d04ad5df46fbb2e97260b63420b, type: 3}
+      propertyPath: m_Controller
+      value: 
+      objectReference: {fileID: 9100000, guid: 33581475693548743a466ef678e5b753, type: 2}
     - target: {fileID: 2329030494839730808, guid: 8ee08d04ad5df46fbb2e97260b63420b, type: 3}
       propertyPath: m_Layer
       value: 10
@@ -182,6 +186,11 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 1240982834160385576}
   m_SourcePrefab: {fileID: 100100000, guid: 8ee08d04ad5df46fbb2e97260b63420b, type: 3}
+--- !u!95 &4739670381568509951 stripped
+Animator:
+  m_CorrespondingSourceObject: {fileID: 2069234913439815857, guid: 8ee08d04ad5df46fbb2e97260b63420b, type: 3}
+  m_PrefabInstance: {fileID: 6733399490629099342}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &6716064005522286104 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 19588385245968726, guid: 8ee08d04ad5df46fbb2e97260b63420b, type: 3}
@@ -233,9 +242,14 @@ MonoBehaviour:
   bobFrequency: 2.2
   minLightDrain: 10
   maxLightDrain: 20
+  preHitLeadTime: 1
   squeezeDuration: 1.5
   maxStretchY: 2.4
   squeezeJitter: 0.015
+  animator: {fileID: 4739670381568509951}
+  movingBoolParameter: IsMovingToLimen
+  squeezedBoolParameter: IsSqueezed
+  aboutToHitBoolParameter: IsAboutToHitLimen
 --- !u!114 &7635474507706143317
 MonoBehaviour:
   m_ObjectHideFlags: 0

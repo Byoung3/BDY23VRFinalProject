@@ -155,7 +155,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: bbce7d2563ed80a4b8d36a3a3c34cf43, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GroundLightBoostPickup
-  lightBoostAmount: 20
+  maxLightIncrease: 20
+  currentLightIncrease: 20
+  barWidthMultiplier: 1.15
   moveSpeed: 3.5
   turnSpeed: 6
   waypointArriveDistance: 0.6
