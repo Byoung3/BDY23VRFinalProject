@@ -12,7 +12,7 @@ Controls:
  - Left Trigger - Deselect
  - Right Trigger - Select
  - Grip - Move
- - A - Get Ore in Hand
+ - A - Get Ore in Hand / Grab Limens
  - Y or B -Squeeze Ghosts and Get Pickup
  - X - Use 30 ore to get a 5 second line to the trophy
  - Left Thumbstick - Move held items (forward/backward)
