@@ -871,9 +871,9 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_text: "Controls:\n\n - Left Trigger - Deselect\n - Right Trigger - Select\n -
-    Grip - Move\n - A - Get Ore in Hand\n - Y or B -Squeeze Ghosts and Get Pickup\n
-    - X - Use 30 ore to get a 5 second line to the trophy\n - Left Thumbstick - Move
-    held items (forward/backward)"
+    Grip - Move\n - A - Get Ore in Hand / Grab Limens\n - Y or B -Squeeze Ghosts
+    and Get Pickup\n - X - Use 30 ore to get a 5 second line to the trophy\n - Left
+    Thumbstick - Move held items (forward/backward)"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 9a14a8a1184c5f14fbce3338ea4d7a35, type: 2}
   m_sharedMaterial: {fileID: 1260715531048141648, guid: 9a14a8a1184c5f14fbce3338ea4d7a35, type: 2}

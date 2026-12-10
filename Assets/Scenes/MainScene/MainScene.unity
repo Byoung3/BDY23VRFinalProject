@@ -1391,7 +1391,7 @@ MonoBehaviour:
       m_Flags: 0
       m_Priority: 0
     m_Reference: {fileID: 1135593887748071685, guid: c348712bda248c246b8c49b3db54643f, type: 3}
-  oreCost: 50
+  oreCost: 40
   durationSeconds: 5
   lineOrigin: {fileID: 1705927479}
   trophyTarget: {fileID: 30427260164093568, guid: 414e8da994305fe45ba3b91f7781c519, type: 3}
