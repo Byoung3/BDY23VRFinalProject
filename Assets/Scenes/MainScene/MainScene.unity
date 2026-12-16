@@ -971,7 +971,7 @@ MonoBehaviour:
   pauseBannerTexts:
   - {fileID: 1178839059}
   pausedBannerMessage: Paused
-  maxSaveSlots: 3
+  maxSaveSlots: 2
   saveFilePrefix: save_slot_
   saveFileExtension: .json
   gameplaySceneName: MainScene
