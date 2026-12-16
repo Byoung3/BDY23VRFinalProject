@@ -159,7 +159,6 @@ public class HandLightOreFeeder : MonoBehaviour
 
         localOffset.z = ClampForwardDistance(defaultForwardDistance);
 
-        // Spawn detached in world space so disabling/moving helper objects never hides or warps the ore
         activeHeldOre = Instantiate(lightOreHandPrefab);
         activeHeldOre.transform.SetParent(null, true);
         FollowAnchor();
