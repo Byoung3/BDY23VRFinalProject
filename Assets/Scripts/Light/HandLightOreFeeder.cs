@@ -4,7 +4,7 @@ using UnityEngine.InputSystem;
 public class HandLightOreFeeder : MonoBehaviour
 {
     [Header("VR Input (By Reference)")]
-    [Tooltip("Assign the shared A-button InputActionReference asset used to spawn/dismiss held light ore.")]
+    [Tooltip("Assign the A-button InputActionReference asset used to spawn/dismiss held light ore.")]
     [SerializeField] private InputActionReference toggleOreInputReference;
     [Tooltip("Assign a Vector2 InputActionReference asset (e.g., Right Joystick) to push/pull held ore.")]
     [SerializeField] private InputActionReference pushPullJoystickReference;
@@ -29,7 +29,6 @@ public class HandLightOreFeeder : MonoBehaviour
     public Vector3 localScale = Vector3.one;
 
     private GameObject activeHeldOre;
-    private LimenGrabController limenGrabController;
     private float defaultForwardDistance;
 
     public bool IsHoldingOre => activeHeldOre != null;
@@ -52,12 +51,6 @@ public class HandLightOreFeeder : MonoBehaviour
 
     void Awake()
     {
-        limenGrabController = GetComponent<LimenGrabController>();
-        if (limenGrabController == null)
-        {
-            limenGrabController = GetComponentInParent<LimenGrabController>();
-        }
-
         defaultForwardDistance = ClampForwardDistance(localOffset.z);
         localOffset.z = defaultForwardDistance;
     }
@@ -89,11 +82,8 @@ public class HandLightOreFeeder : MonoBehaviour
             return;
         }
 
-        bool limenBusy = limenGrabController != null &&
-            (limenGrabController.IsGrabbingLimen || limenGrabController.ConsumedPressThisFrame);
-
         InputAction toggleAction = ToggleOreAction;
-        if (!limenBusy && toggleAction != null && toggleAction.WasPressedThisFrame())
+        if (toggleAction != null && toggleAction.WasPressedThisFrame())
         {
             if (IsHoldingOre)
             {
