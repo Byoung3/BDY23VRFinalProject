@@ -22,8 +22,8 @@ public class VRVoxelMiner : MonoBehaviour
 
     [Header("Visible Raycast Line")]
     public LineRenderer rayLine;
-    public Color validTargetColor = new Color(0.45f, 0.8f, 1f, 1f); // Light blue when hitting a valid target in range
-    public Color noTargetColor = Color.white; // White when not hitting or out of selection range
+    public Color validTargetColor = new Color(0.45f, 0.8f, 1f, 1f);
+    public Color noTargetColor = Color.white;
     public float lineStartWidth = 0.01f;
     public float lineEndWidth = 0.005f;
 
@@ -180,7 +180,6 @@ public class VRVoxelMiner : MonoBehaviour
 
         rayEndPoint = hit.point;
 
-        // Enforce the selection/deselection distance limit
         if (hit.distance > effectiveSelectDist)
         {
             return;
