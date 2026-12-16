@@ -14,7 +14,7 @@ public class LimenGrabController : MonoBehaviour
     }
 
     [Header("VR Input (By Reference)")]
-    [Tooltip("Assign the shared A-button InputActionReference asset used to grab/release a Limen.")]
+    [Tooltip("Assign the Right Trigger InputActionReference asset used to grab/release a Limen.")]
     [SerializeField] private InputActionReference grabInputReference;
     [Tooltip("Optional InputActionReference (Vector2) to push/pull a grabbed Limen forward/back along the ray.")]
     [SerializeField] private InputActionReference pushPullJoystickReference;
@@ -25,7 +25,7 @@ public class LimenGrabController : MonoBehaviour
     public LayerMask limenLayerMask = ~0;
 
     [Header("Haptic Feedback")]
-    public HandSide handSide = HandSide.Auto;
+    public HandSide handSide = HandSide.Right;
     public HapticImpulsePlayer hapticPlayer;
     [Range(0f, 1f)] public float grabHapticAmplitude = 0.45f;
     [Min(0.01f)] public float grabHapticDuration = 0.12f;

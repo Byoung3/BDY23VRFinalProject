@@ -11,6 +11,9 @@ public class VRVoxelMiner : MonoBehaviour
 
     [Header("Hand & Input Settings")]
     public HandMode mode = HandMode.Select;
+    [Tooltip("Assign the Right Trigger InputActionReference asset used to select/deselect blocks.")]
+    [SerializeField] private InputActionReference triggerInputReference;
+    [Tooltip("Optional fallback if Trigger Input Reference is left unassigned.")]
     public InputActionProperty triggerAction;
     [Tooltip("Maximum distance the raycast line reaches visually.")]
     public float maxReachDistance = 10f;
@@ -36,10 +39,26 @@ public class VRVoxelMiner : MonoBehaviour
     private Quaternion hoveredVoxelRotation;
 
     private HandLightOreFeeder oreFeeder;
+    private LimenGrabController limenGrabController;
+
+    private InputAction TriggerAction =>
+        triggerInputReference != null && triggerInputReference.action != null
+            ? triggerInputReference.action
+            : triggerAction.action;
 
     void Awake()
     {
         oreFeeder = GetComponent<HandLightOreFeeder>();
+        if (oreFeeder == null)
+        {
+            oreFeeder = GetComponentInParent<HandLightOreFeeder>();
+        }
+
+        limenGrabController = GetComponent<LimenGrabController>();
+        if (limenGrabController == null)
+        {
+            limenGrabController = GetComponentInParent<LimenGrabController>();
+        }
 
         if (rayLine == null)
         {
@@ -57,9 +76,10 @@ public class VRVoxelMiner : MonoBehaviour
 
     void OnEnable()
     {
-        if (triggerAction.action != null && !triggerAction.action.enabled)
+        InputAction action = TriggerAction;
+        if (action != null && !action.enabled)
         {
-            triggerAction.action.Enable();
+            action.Enable();
         }
     }
 
@@ -121,7 +141,13 @@ public class VRVoxelMiner : MonoBehaviour
         UpdateRayVisual();
         UpdateHoverCursor();
 
-        if (triggerAction.action != null && triggerAction.action.WasPressedThisFrame() && hasValidTarget)
+        bool limenBusy = limenGrabController != null &&
+            (limenGrabController.IsGrabbingLimen ||
+             limenGrabController.HasHoveredLimen ||
+             limenGrabController.ConsumedPressThisFrame);
+
+        InputAction action = TriggerAction;
+        if (!limenBusy && action != null && action.WasPressedThisFrame() && hasValidTarget)
         {
             if (VoxelSelectionQueue.Instance == null) return;
 

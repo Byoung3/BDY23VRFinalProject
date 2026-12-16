@@ -15,6 +15,15 @@ public class LightOreGameManager : MonoBehaviour
     public List<TMP_Text> wristLightOreTexts = new List<TMP_Text>();
     public HandLightOreFeeder handOreFeeder;
 
+    [Header("Trophy Line Affordability Popup")]
+    [Tooltip("Required Light Ore to buy a line to the trophy.")]
+    [Min(1)] public int trophyLineOreCost = 5;
+    [Tooltip("Empty parent GameObjects / popup containers toggled when LightOreCount >= trophyLineOreCost.")]
+    public List<GameObject> trophyLineAffordablePopups = new List<GameObject>();
+    [Tooltip("All TMP_Text boxes across both hand UI canvases shown when you have enough Light Ore.")]
+    public List<TMP_Text> trophyLineAffordableTexts = new List<TMP_Text>();
+    public string trophyLineAffordableMessage = "Trophy Line Available!";
+
     [Header("Wrist Outcome Images (Hidden Until Win/Lose)")]
     public List<Image> wristEndOutcomeImages = new List<Image>();
     public List<Image> wristWinImages = new List<Image>();
@@ -43,6 +52,7 @@ public class LightOreGameManager : MonoBehaviour
     public bool IsGameOver { get; private set; }
     public bool HasWon { get; private set; }
     public bool IsGameEnded => IsGameOver || HasWon;
+    public bool CanAffordTrophyLine => !IsGameEnded && LightOreCount >= Mathf.Max(1, trophyLineOreCost);
 
     private readonly HashSet<LimenMiner> livingLimens = new HashSet<LimenMiner>();
     private Coroutine statusBannerCoroutine;
@@ -113,6 +123,12 @@ public class LightOreGameManager : MonoBehaviour
         return true;
     }
 
+    public void SetTrophyLineOreCost(int newCost)
+    {
+        trophyLineOreCost = Mathf.Max(1, newCost);
+        UpdateUI();
+    }
+
     private void SyncHandOreVisual()
     {
         if (handOreFeeder == null)
@@ -138,6 +154,7 @@ public class LightOreGameManager : MonoBehaviour
             VoxelSelectionQueue.Instance.ClearAllSelections();
         }
 
+        UpdateTrophyLineAffordabilityUI();
         SetEndPanelsActive(showWin: true, showGameOver: false);
         SetWristOutcomeImages(showWin: true, showGameOver: false);
         ShowStatusBanner(winBannerMessage, winBannerColor);
@@ -162,6 +179,7 @@ public class LightOreGameManager : MonoBehaviour
             VoxelSelectionQueue.Instance.ClearAllSelections();
         }
 
+        UpdateTrophyLineAffordabilityUI();
         SetEndPanelsActive(showWin: false, showGameOver: true);
         SetWristOutcomeImages(showWin: false, showGameOver: true);
         ShowStatusBanner(gameOverBannerMessage, gameOverBannerColor);
@@ -310,6 +328,41 @@ public class LightOreGameManager : MonoBehaviour
                 wristLightOreTexts[i].text = formatted;
             }
         }
+
+        UpdateTrophyLineAffordabilityUI();
+    }
+
+    private void UpdateTrophyLineAffordabilityUI()
+    {
+        int requiredOre = Mathf.Max(1, trophyLineOreCost);
+        bool showPopup = CanAffordTrophyLine;
+
+        for (int i = 0; i < trophyLineAffordablePopups.Count; i++)
+        {
+            GameObject popupObj = trophyLineAffordablePopups[i];
+            if (popupObj != null && popupObj.activeSelf != showPopup)
+            {
+                popupObj.SetActive(showPopup);
+            }
+        }
+
+        string formattedMessage = trophyLineAffordableMessage.Replace("{cost}", requiredOre.ToString());
+
+        for (int i = 0; i < trophyLineAffordableTexts.Count; i++)
+        {
+            TMP_Text label = trophyLineAffordableTexts[i];
+            if (label == null) continue;
+
+            if (showPopup)
+            {
+                label.text = formattedMessage;
+            }
+
+            if (label.gameObject.activeSelf != showPopup)
+            {
+                label.gameObject.SetActive(showPopup);
+            }
+        }
     }
 
     public LimenMiner GetClosestLivingLimen(Vector3 fromPosition)
@@ -344,6 +397,7 @@ public class LightOreGameManager : MonoBehaviour
             }
         }
     }
+
     public void SetLightOreCount(int newAmount)
     {
         LightOreCount = Mathf.Max(0, newAmount);
